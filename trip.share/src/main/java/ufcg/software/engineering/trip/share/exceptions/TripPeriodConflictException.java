@@ -2,17 +2,17 @@ package ufcg.software.engineering.trip.share.exceptions;
 
 import java.util.Collections;
 import java.util.List;
-import ufcg.software.engineering.trip.share.dto.DayConflict;
+import ufcg.software.engineering.trip.share.dto.ItineraryConflict;
 
 public class TripPeriodConflictException extends RuntimeException {
-    private final List<DayConflict> conflicts;
+    private final List<ItineraryConflict> conflicts;
 
-    public TripPeriodConflictException(List<DayConflict> conflicts) {
-        super("Cannot shorten trip: activities exist on days outside the new period");
+    public TripPeriodConflictException(List<ItineraryConflict> conflicts) {
+        super("Cannot change trip period: itineraries fall outside the new period");
         this.conflicts = conflicts != null ? Collections.unmodifiableList(conflicts) : List.of();
     }
 
-    public List<DayConflict> getConflicts() {
+    public List<ItineraryConflict> getConflicts() {
         return conflicts;
     }
 }

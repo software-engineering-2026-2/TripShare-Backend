@@ -14,17 +14,14 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
 @Entity
-@Table(name = "places")
+@Table(name = "places", uniqueConstraints = @UniqueConstraint(
+        name = "uq_places_external", columnNames = {"source", "external_id"}))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Place {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "destination_id", nullable = false, foreignKey = @ForeignKey(name = "fk_places_destination"))
-    private Destination destination;
 
     @Column(nullable = false, columnDefinition = "text")
     private String name;
@@ -36,23 +33,17 @@ public class Place {
     private String address;
 
     @Column(columnDefinition = "text")
-    private String neighborhood;
+    private String region;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "country_code", length = 2)
+    private String countryCode;
 
     @Column(precision = 9, scale = 6)
     private BigDecimal latitude;
 
     @Column(precision = 9, scale = 6)
     private BigDecimal longitude;
-
-    @Column(name = "estimated_visit_minutes")
-    private Integer estimatedVisitMinutes;
-
-    @Column(name = "estimated_cost", precision = 12, scale = 2)
-    private BigDecimal estimatedCost;
-
-    @JdbcTypeCode(SqlTypes.CHAR)
-    @Column(length = 3)
-    private String currency;
 
     @Column(nullable = false, columnDefinition = "text")
     private String source;
@@ -63,12 +54,6 @@ public class Place {
     @Column(name = "source_url", columnDefinition = "text")
     private String sourceUrl;
 
-    @Column(name = "source_updated_at")
-    private Instant sourceUpdatedAt;
-
-    @Column(name = "removed_at")
-    private Instant removedAt;
-
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -77,9 +62,8 @@ public class Place {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public static Place create(Destination destination, String name, String source) {
+    public static Place create(String name, String source) {
         Place place = new Place();
-        place.destination = Objects.requireNonNull(destination);
         place.name = Objects.requireNonNull(name);
         place.source = Objects.requireNonNull(source);
         return place;

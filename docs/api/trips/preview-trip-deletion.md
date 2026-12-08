@@ -2,7 +2,7 @@
 
 `GET /trips/{id}/delete-preview` · `operationId: previewTripDeletion`
 
-Lista os roteiros da viagem e alguns de seus vínculos para apresentar o impacto antes da exclusão. Inclui roteiros privados, públicos e ocultados por moderação que pertençam à viagem.
+Lista os itinerários (paradas) da viagem com a quantidade de dias e de atividades de cada um, para apresentar o impacto antes da exclusão.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: DeletePreview](../../openapi.yaml)
 
@@ -18,14 +18,10 @@ Exige `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, perfil ativo e propriedade
 
 ## Regras de consulta
 
-- Ordenação fixa por título crescente e, em caso de empate, UUID crescente, conforme a ordenação do banco.
-- A página contém roteiros, não atividades. `totalElements` conta todos os roteiros da viagem, inclusive os de outras páginas.
-- `favoriteCount` conta vínculos em `itinerary_favorites`; não conta curtidas, votos ou notas.
-- `published` indica `visibility = PUBLIC`, mesmo se o roteiro estiver ocultado por moderação.
-- `inRanking` indica presença na view `public_itineraries`, que filtra conteúdo público não ocultado e autor ativo. Não é uma posição nem um indicador de estar entre os primeiros N resultados. Por isso um roteiro pode ter `published: true` e `inRanking: false`.
-- Página além do total ou viagem sem roteiros retorna `200` com `content: []`, totais e `last: true`.
-
-A prévia não é um inventário completo de todas as tabelas afetadas: não retorna contagens de imagens, comentários, atividades ou denúncias. Consulte os [efeitos da exclusão](delete-trip.md#efeitos-no-banco).
+- Ordenação fixa por data inicial, nome e UUID crescentes.
+- A página contém itinerários. `totalElements` conta todos os itinerários da viagem, inclusive os de outras páginas.
+- `dayCount` conta as linhas de `itinerary_days` do itinerário; `activityCount` conta as atividades de todos esses dias.
+- Página além do total ou viagem sem itinerários retorna `200` com `content: []`, totais e `last: true`.
 
 ## Exemplo de chamada
 
@@ -45,10 +41,11 @@ curl -i "$BASE_URL/trips/$TRIP_ID/delete-preview?page=0&size=20" \
   "content": [
     {
       "id": "60000000-0000-0000-0000-000000000001",
-      "title": "Roteiro de museus",
-      "published": true,
-      "favoriteCount": 2,
-      "inRanking": true
+      "name": "Lisboa",
+      "startDate": "2027-01-10",
+      "endDate": "2027-01-12",
+      "dayCount": 2,
+      "activityCount": 5
     }
   ],
   "page": 0,
@@ -61,13 +58,13 @@ curl -i "$BASE_URL/trips/$TRIP_ID/delete-preview?page=0&size=20" \
 
 | Campo de `content[]` | Tipo | Significado |
 | --- | --- | --- |
-| `id` | UUID | Identificador do roteiro afetado. |
-| `title` | String | Título do roteiro. |
-| `published` | Booleano | Visibilidade pública. |
-| `favoriteCount` | Inteiro de 64 bits | Quantidade de favoritos vinculados ao roteiro. |
-| `inRanking` | Booleano | Presença na view pública usada pelo ranking. |
+| `id` | UUID | Identificador do itinerário afetado. |
+| `name` | String | Nome do itinerário. |
+| `startDate`, `endDate` | Data | Período do itinerário. |
+| `dayCount` | Inteiro de 64 bits | Dias cadastrados no itinerário. |
+| `activityCount` | Inteiro de 64 bits | Atividades em todos os dias do itinerário. |
 
-Os campos externos são os da [paginação comum](../conventions.md#paginação). Exemplo de viagem sem roteiros:
+Os campos externos são os da [paginação comum](../conventions.md#paginação). Exemplo de viagem sem itinerários:
 
 ```json
 {"content":[],"page":0,"size":20,"totalElements":0,"totalPages":0,"last":true}
@@ -83,20 +80,16 @@ Os campos externos são os da [paginação comum](../conventions.md#paginação)
 
 Também se aplicam `401` por autenticação, `403` por suspensão, `404` por perfil inexistente e `500`/`503` de infraestrutura. UUID ou inteiros não conversíveis causam `400` do framework, sem garantia do mesmo envelope. Veja os [erros compartilhados](../conventions.md#erros-compartilhados).
 
-```json
-{"status":400,"message":"Invalid pagination parameters"}
-```
-
 ## Efeitos e sequência de uso
 
 A consulta não altera dados, não reserva a viagem para exclusão e não gera token de confirmação. Usa transação somente de leitura com isolamento `REPEATABLE_READ`, mantendo consistência entre a contagem e o conteúdo de uma chamada. Outras páginas e a futura exclusão são chamadas independentes; os dados podem mudar entre elas.
 
-Para confirmar, chame [DELETE com `confirm=true`](delete-trip.md). O backend não exige que a prévia tenha sido consultada nem que todas as páginas tenham sido abertas. A exclusão alcança todos os roteiros atuais da viagem. Para cancelar, basta não executar o DELETE; não existe operação de cancelamento da prévia.
+Para confirmar, chame [DELETE com `confirm=true`](delete-trip.md). O backend não exige que a prévia tenha sido consultada.
 
 ## Implementação e testes
 
 - [TripController.previewDeletion](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/TripController.java) → [TripService.previewDeletion](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/TripService.java).
 - [TripRepository](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/repository/TripRepository.java): `countItineraries` e `findDeletionImpact`.
-- [TripDeletePreview](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/dto/TripDeletePreview.java) e [V4: public_itineraries](../../../trip.share/src/main/resources/db/migration/V4__create_integrity_rules_indexes_and_views.sql).
-- [TripManagementPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripManagementPostgresIT.java): `previewPaginatesItinerariesAndCountsEachFavoriteOnce`, `previewValidatesBoundsAndIncludesTotalsOnEmptyPages` e `previewAndDeletionRequireAnActiveOwner`.
-- [TripServiceTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripServiceTest.java): acesso de outro proprietário. Esta operação integra o escopo chamado RF-06 no contrato anterior.
+- [TripDeletePreview](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/dto/TripDeletePreview.java).
+- [TripManagementPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripManagementPostgresIT.java): `previewPaginatesItinerariesWithDayAndActivityCounts`, `previewValidatesBoundsAndIncludesTotalsOnEmptyPages` e `routesRequireAnActiveOwner`.
+- [TripServiceTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripServiceTest.java): acesso de outro proprietário.

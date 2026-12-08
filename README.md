@@ -88,7 +88,7 @@ and Maven dependency caching. Each job has a 30-minute timeout.
 | Check | Validation | Artifact |
 | --- | --- | --- |
 | **Build** | Compiles and packages the executable JAR, then builds the Dockerfile's `runtime` image. The Dockerfile also runs its existing tests. | `backend-jar` |
-| **Database Validation** | Runs `DatabaseMigrationIT` against disposable PostgreSQL 16 containers, covering migrations, checksums, upgrades, rollback, seeds, constraints, cascades, and public views. | `database-validation-reports` |
+| **Database Validation** | Runs `DatabaseMigrationIT` against disposable PostgreSQL 16 containers, covering the migration, checksums, rollback, seeds, constraints, period triggers, and cascades. | `database-validation-reports` |
 | **Full Test Suite** | Runs all Surefire tests and all Failsafe integration tests through the `database-it` profile, including the database migration suite. | `full-test-reports` |
 
 The checks run independently. A failed command fails its check; missing Docker is an error,
@@ -145,20 +145,21 @@ recusam baseline automática em banco não vazio sem histórico. Reiniciar diret
 Desktop não substitui os comandos acima. Variáveis e credenciais de desenvolvimento estão em
 `trip.share/.env.example`; copie para `.env` na raiz do repositório quando necessário.
 
-**A V7 faz um reset de desenvolvimento:** remove todos os usuários anteriores ao vínculo Firebase,
-suas viagens e dados dependentes, além de senhas, sessões e tokens de recuperação locais. Catálogos e
-histórico Flyway permanecem. Antes da primeira aplicação da V7, salve um dump em `.old/`:
+**O esquema foi remodelado em uma única migration (`V1__create_schema.sql`).** Bancos locais criados
+com as antigas V1–V8 falham na validação do Flyway e precisam ser recriados. Isso apaga os dados locais;
+se quiser guardá-los, faça um dump antes (na raiz do repositório, com o PostgreSQL iniciado):
 
 ```bash
 mkdir -p .old
-docker compose exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > .old/before_firebase_v7.sql
+docker compose exec -T postgres sh -c 'exec pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > .old/before_remodel.sql
+docker compose --profile tools down -v
+cd trip.share && ./scripts/database.sh start
 ```
 
-Execute esse backup na raiz do repositório, com PostgreSQL iniciado e antes de iniciar a aplicação
-ou executar `database.sh migrate`. Os seeds usam UIDs fictícios e não habilitam login real.
+Os seeds usam UIDs fictícios e não habilitam login real.
 
-Consulte a [modelagem, diagrama e matriz RF-01–RF-32](docs/database.md) e o
-[dicionário de dados](docs/database-dictionary.md). As entidades `Auth` e `User` atendem ao fluxo de autenticação.
+Consulte a [modelagem e o diagrama](docs/database.md) e o [dicionário de dados](docs/database-dictionary.md).
+O planejamento segue `trips → itineraries → itinerary_days → activities`, com `places` como catálogo de locais.
 
 ## Estrutura do projeto
 
@@ -208,7 +209,10 @@ senha nem emissão de token no backend.
 | `GET` | `/users/{id}` | Firebase ID token | Retorna informações públicas do perfil identificado por `id`. |
 | `PATCH` | `/users/me` | Firebase ID token | Atualiza campos do perfil do usuário autenticado. |
 | `POST` | `/trips` | Firebase ID token | Cria uma viagem vinculada ao usuário autenticado. Retorna `201`. |
-| `PATCH` | `/trips/{id}` | Firebase ID token | Atualiza campos da viagem do usuário autenticado (título, destino, datas ou duração). Retorna `200`. |
+| `PATCH` | `/trips/{id}` | Firebase ID token | Atualiza nome, origem ou período da viagem do usuário autenticado. Retorna `200`. |
+| `GET` | `/trips/{id}/delete-preview` | Firebase ID token | Lista os itinerários que a exclusão removerá. |
+| `DELETE` | `/trips/{id}?confirm=true` | Firebase ID token | Exclui a viagem e seu planejamento. Retorna `204`. |
+| `GET` | `/trips/{id}/places` | Firebase ID token | Lista os lugares do catálogo usados pela viagem. |
 
 ### Cadastro de perfil
 
@@ -322,29 +326,20 @@ O endpoint retorna `200` com o perfil atualizado no mesmo formato da resposta de
 ### Criação de viagem
 
 `POST /trips` cria uma viagem vinculada ao perfil associado à identidade do Firebase autenticada.
-
-Com intervalo de datas definido (`startsOn` e `endsOn` calculam `durationDays = endsOn - startsOn + 1`):
-
-```json
-{
-  "title": "Férias no Rio",
-  "destinationId": "UUID do destino cadastrado",
-  "startsOn": "2027-01-10",
-  "endsOn": "2027-01-14"
-}
-```
-
-Ou informando apenas a duração em dias (`durationDays > 0`, sem `startsOn` e `endsOn`):
+A viagem guarda nome, origem e período; suas paradas são itinerários, cadastrados à parte.
 
 ```json
 {
-  "title": "Roteiro de 5 dias no Rio",
-  "destinationId": "UUID do destino cadastrado",
-  "durationDays": 5
+  "name": "Europa 2027",
+  "origin": "Campina Grande",
+  "startDate": "2027-01-10",
+  "endDate": "2027-01-14"
 }
 ```
 
-`title` (não vazio; espaços nas extremidades são removidos com `trim()`) e `destinationId` (UUID existente em `destinations`) são obrigatórios. A viagem deve informar um intervalo válido (`startsOn` e `endsOn` com `endsOn >= startsOn`) ou uma duração positiva (`durationDays > 0`).
+`name` (não vazio, até 120 caracteres, salvo com `trim()`), `startDate` e `endDate` são obrigatórios;
+`origin` é opcional (vazio vira `null`). `endDate` não pode ser anterior a `startDate`. A duração é
+calculada (`endDate - startDate + 1`). Nenhum itinerário, dia ou atividade é criado automaticamente.
 
 Exemplo de resposta (`201`):
 
@@ -352,86 +347,40 @@ Exemplo de resposta (`201`):
 {
   "id": "UUID interno da viagem",
   "userId": "UUID interno do usuário proprietário",
-  "destinationId": "UUID do destino",
-  "destinationName": "Rio de Janeiro",
-  "destinationRegion": "Rio de Janeiro",
-  "destinationCountryCode": "BR",
-  "title": "Férias no Rio",
-  "startsOn": "2027-01-10",
-  "endsOn": "2027-01-14",
+  "name": "Europa 2027",
+  "origin": "Campina Grande",
+  "startDate": "2027-01-10",
+  "endDate": "2027-01-14",
   "durationDays": 5,
   "createdAt": "2026-10-28T12:00:00Z",
   "updatedAt": "2026-10-28T12:00:00Z"
 }
 ```
 
-Quando criada apenas com `durationDays`, os campos `startsOn` e `endsOn` retornam `null`. Datas invertidas (`endsOn < startsOn`), duração inválida/ausente ou datas incompletas retornam `400`; destino ou perfil do usuário inexistente retorna `404`; usuário suspenso retorna `403`.
-
-Na mesma transação, a API cria um registro vazio em `trip_days` para cada dia da viagem, numerado de `1` a `durationDays`. O dia `1` corresponde a `startsOn` e o último a `endsOn`; viagens criadas apenas com `durationDays` possuem os dias numerados, mas sem datas. A restrição `uq_trip_days_number` impede dias duplicados na mesma viagem. Esses dias ficam disponíveis para o gerenciamento de atividades por dia.
+Datas ausentes, nome inválido ou datas invertidas retornam `400`; perfil inexistente retorna `404`;
+usuário suspenso retorna `403`.
 
 ### Edição de viagem
 
-O endpoint `PATCH /trips/{id}` permite ao proprietário atualizar parcialmente sua viagem: título, destino, datas ou duração em dias. Todos os campos são opcionais:
+`PATCH /trips/{id}` permite ao proprietário atualizar parcialmente `name`, `origin`, `startDate` e
+`endDate`. Campos ausentes ou `null` preservam os valores; `origin` vazio remove a origem. Uma nova data
+combina com a outra já existente, e o término não pode preceder o início.
 
-```json
-{
-  "title": "Novo título da viagem",
-  "destinationId": "UUID de um destino cadastrado",
-  "startsOn": "2027-01-12",
-  "endsOn": "2027-01-18",
-  "durationDays": 7
-}
-```
-
-Regras e comportamentos:
-- **Propriedade da viagem:** Apenas o proprietário pode editar a viagem. Tentativas de outro usuário retornam `403` (`You do not own this trip`). Viagem inexistente retorna `404` (`Trip not found`).
-- **Destino:** Se informado, `destinationId` deve existir na tabela `destinations`; se inexistente, retorna `404` (`Destination not found`).
-- **Título:** Deve ter até 120 caracteres e conter ao menos um caractere visível (espaços nas bordas são removidos com `trim()`).
-- **Datas e Duração:**
-  - Quando datas são informadas, `endsOn` não pode ser anterior a `startsOn` (`400 End date cannot be before start date`).
-  - Se datas forem alteradas, a duração é recalculada automaticamente (`endsOn - startsOn + 1`). Se `durationDays` for enviado em conjunto com datas, deve ser compatível com o intervalo.
-  - Para viagens que já possuem datas, atualizar apenas `durationDays` ajusta a data final a partir do início existente.
-  - Para viagens sem datas fixas (criadas apenas com duração), atualizar `durationDays` atualiza a quantidade de dias da viagem diretamente. Se datas forem passadas para essa viagem, ambas (`startsOn` e `endsOn`) devem ser informadas.
-  - **Expansão de período:** Quando o período da viagem é expandido, o sistema cria automaticamente os novos dias vazios correspondentes em `trip_days`.
-  - **Redução de período e conflitos:** Ao reduzir o período da viagem, caso existam atividades salvas em dias que ficariam de fora do novo intervalo, a alteração é rejeitada com status `409 Conflict`, retornando os dias conflitantes e o total de atividades a serem realocadas ou removidas (`Cannot shorten trip: activities exist on days outside the new period`). Se os dias excedentes estiverem vazios (sem atividades), eles são removidos com segurança na mesma transação.
-
-Exemplo de resposta de conflito (`409`):
+Se o novo período deixar algum itinerário da viagem de fora, a alteração é rejeitada com `409` e a lista
+dos itinerários em conflito; ajuste-os antes de encurtar a viagem:
 
 ```json
 {
   "status": 409,
-  "message": "Cannot shorten trip: activities exist on days outside the new period",
+  "message": "Cannot change trip period: itineraries fall outside the new period",
   "conflicts": [
-    {
-      "dayNumber": 4,
-      "activityCount": 2
-    },
-    {
-      "dayNumber": 5,
-      "activityCount": 1
-    }
+    {"id": "UUID do itinerário", "name": "Porto", "startDate": "2027-01-12", "endDate": "2027-01-14"}
   ]
 }
 ```
 
-Exemplo de resposta (`200`):
-
-```json
-{
-  "id": "UUID interno da viagem",
-  "userId": "UUID interno do usuário proprietário",
-  "destinationId": "UUID do destino",
-  "destinationName": "Rio de Janeiro",
-  "destinationRegion": "Rio de Janeiro",
-  "destinationCountryCode": "BR",
-  "title": "Novo título da viagem",
-  "startsOn": "2027-01-12",
-  "endsOn": "2027-01-18",
-  "durationDays": 7,
-  "createdAt": "2026-10-28T12:00:00Z",
-  "updatedAt": "2026-10-28T12:30:00Z"
-}
-```
+Outro proprietário recebe `403` (`You do not own this trip`); viagem inexistente, `404` (`Trip not found`).
+Detalhes de todas as rotas de viagens estão em [docs/api/README.md](docs/api/README.md).
 
 Erros esperados retornam `{"status":400,"message":"Invalid request body"}`, com status e mensagem
 correspondentes: `400` para corpo inválido, `401` para token ausente/inválido/expirado ou UID divergente,
