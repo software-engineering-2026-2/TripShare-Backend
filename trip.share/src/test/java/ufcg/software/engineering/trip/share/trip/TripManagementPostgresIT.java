@@ -27,15 +27,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import ufcg.software.engineering.trip.share.service.AuthenticatedUser;
 import ufcg.software.engineering.trip.share.service.FirebaseTokenService;
 
+/** Runs the trip routes against the real schema and the demo seed (see scripts/seeds/demo.sql). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class TripManagementPostgresIT {
     private static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:16-alpine");
     private static final UUID TRIP = UUID.fromString("40000000-0000-0000-0000-000000000001");
-    private static final UUID PUBLIC = UUID.fromString("60000000-0000-0000-0000-000000000001");
-    private static final UUID PRIVATE = UUID.fromString("60000000-0000-0000-0000-000000000003");
-    private static final UUID SECOND = UUID.fromString("60000000-0000-0000-0000-000000000004");
+    private static final UUID CITY = UUID.fromString("60000000-0000-0000-0000-000000000001");
+    private static final UUID BEACH = UUID.fromString("60000000-0000-0000-0000-000000000002");
     private static final String PATH = "/trips/" + TRIP;
     private static final String PREVIEW = PATH + "/delete-preview";
 
@@ -61,10 +61,8 @@ class TripManagementPostgresIT {
 
     @BeforeEach
     void seed() {
-        jdbc.execute("TRUNCATE users, auth, destinations CASCADE");
+        jdbc.execute("TRUNCATE users, auth, places CASCADE");
         new ResourceDatabasePopulator(new FileSystemResource("scripts/seeds/demo.sql")).execute(dataSource);
-        jdbc.update("INSERT INTO itineraries(id,trip_id,title) VALUES (?,?,'A'), (?,?,'A')", SECOND, TRIP, PRIVATE, TRIP);
-        jdbc.update("INSERT INTO itinerary_favorites(itinerary_id,user_id) SELECT ?,id FROM users WHERE username='demo_admin'", PUBLIC);
         when(tokens.validate("owner")).thenReturn(new AuthenticatedUser("demo-only-alex", "alex@example.invalid"));
         when(tokens.validate("other")).thenReturn(new AuthenticatedUser("demo-only-sam", "sam@example.invalid"));
     }
@@ -87,28 +85,41 @@ class TripManagementPostgresIT {
     }
 
     @Test
-    void previewPaginatesItinerariesAndCountsEachFavoriteOnce() throws Exception {
+    void createdTripIsPersistedWithTheNewColumns() throws Exception {
+        mvc.perform(post("/trips").header("Authorization", "Bearer other")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Nova viagem","origin":"Recife","startDate":"2031-03-01","endDate":"2031-03-03"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.durationDays").value(3));
+        assertThat(count("""
+                SELECT count(*) FROM trips t JOIN users u ON u.id = t.user_id
+                WHERE u.username = 'demo_sam' AND t.name = 'Nova viagem' AND t.origin = 'Recife'
+                  AND t.start_date = '2031-03-01' AND t.end_date = '2031-03-03'
+                """)).isOne();
+    }
+
+    @Test
+    void previewPaginatesItinerariesWithDayAndActivityCounts() throws Exception {
         preview("").andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))
-                .andExpect(jsonPath("$.totalElements").value(3)).andExpect(jsonPath("$.totalPages").value(1))
-                .andExpect(jsonPath("$.last").value(true)).andExpect(jsonPath("$.content.length()").value(3))
-                .andExpect(jsonPath("$.content[0].id").value(PRIVATE.toString()))
-                .andExpect(jsonPath("$.content[0].published").value(false))
-                .andExpect(jsonPath("$.content[0].inRanking").value(false))
-                .andExpect(jsonPath("$.content[0].favoriteCount").value(0))
-                .andExpect(jsonPath("$.content[1].id").value(SECOND.toString()));
-        preview("?page=1&size=2").andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2)).andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.last").value(true)).andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].id").value(CITY.toString()))
+                .andExpect(jsonPath("$.content[0].name").value("Demo City"))
+                .andExpect(jsonPath("$.content[0].startDate").value("2030-01-10"))
+                .andExpect(jsonPath("$.content[0].endDate").value("2030-01-12"))
+                .andExpect(jsonPath("$.content[0].dayCount").value(2))
+                .andExpect(jsonPath("$.content[0].activityCount").value(2))
+                .andExpect(jsonPath("$.content[1].id").value(BEACH.toString()))
+                .andExpect(jsonPath("$.content[1].dayCount").value(1))
+                .andExpect(jsonPath("$.content[1].activityCount").value(1));
+        preview("?page=1&size=1").andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.size").value(1))
                 .andExpect(jsonPath("$.totalPages").value(2)).andExpect(jsonPath("$.last").value(true))
-                .andExpect(jsonPath("$.content[0].id").value(PUBLIC.toString()))
-                .andExpect(jsonPath("$.content[0].title").value("Demo public museum route"))
-                .andExpect(jsonPath("$.content[0].published").value(true))
-                .andExpect(jsonPath("$.content[0].favoriteCount").value(2))
-                .andExpect(jsonPath("$.content[0].inRanking").value(true));
-        jdbc.update("UPDATE itineraries SET hidden_by_moderation=true WHERE id=?", PUBLIC);
-        preview("?page=1&size=2").andExpect(jsonPath("$.content[0].published").value(true))
-                .andExpect(jsonPath("$.content[0].inRanking").value(false));
+                .andExpect(jsonPath("$.content[0].id").value(BEACH.toString()));
     }
 
     @Test
@@ -118,7 +129,7 @@ class TripManagementPostgresIT {
                     .andExpect(jsonPath("$.message").value("Invalid pagination parameters"));
         }
         preview("?size=101&page=2147483647").andExpect(status().isOk())
-                .andExpect(jsonPath("$.size").value(100)).andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.size").value(100)).andExpect(jsonPath("$.totalElements").value(2))
                 .andExpect(jsonPath("$.totalPages").value(1)).andExpect(jsonPath("$.last").value(true))
                 .andExpect(jsonPath("$.content").isEmpty());
         jdbc.update("DELETE FROM itineraries WHERE trip_id=?", TRIP);
@@ -128,23 +139,18 @@ class TripManagementPostgresIT {
     }
 
     @Test
-    void confirmationAfterOnlyFirstPageDeletesEntireTripAndPreservesOtherTrip() throws Exception {
-        preview("?size=1").andExpect(status().isOk()).andExpect(jsonPath("$.last").value(false))
-                .andExpect(jsonPath("$.content[0].id").value(PRIVATE.toString()));
+    void confirmedDeletionCascadesToThePlanningAndPreservesPlaces() throws Exception {
         for (String query : new String[]{"", "?confirm=false", "?confirm=yes", "?confirm=1"}) {
             remove(query).andExpect(status().isBadRequest());
         }
         assertTripIntact();
         remove("?confirm=true").andExpect(status().isNoContent()).andExpect(content().string(""));
         assertThat(count("SELECT count(*) FROM trips WHERE id=?", TRIP)).isZero();
-        assertThat(count("SELECT count(*) FROM trip_days WHERE trip_id=?", TRIP)).isZero();
-        assertThat(count("SELECT count(*) FROM itineraries WHERE trip_id=?", TRIP)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_activities WHERE itinerary_id=?", PUBLIC)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_favorites WHERE itinerary_id=?", PUBLIC)).isZero();
-        assertThat(count("SELECT count(*) FROM public_itineraries WHERE id=?", PUBLIC)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_ranking() WHERE itinerary_id=?", PUBLIC)).isZero();
-        assertThat(count("SELECT count(*) FROM trips")).isOne();
-        assertThat(count("SELECT count(*) FROM itineraries WHERE origin='COPIED' AND source_itinerary_id IS NULL")).isOne();
+        assertThat(count("SELECT count(*) FROM itineraries")).isZero();
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isZero();
+        assertThat(count("SELECT count(*) FROM activities")).isZero();
+        assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM users")).isEqualTo(3);
         preview("").andExpect(status().isNotFound());
         remove("?confirm=true").andExpect(status().isNotFound());
     }
@@ -163,61 +169,58 @@ class TripManagementPostgresIT {
 
     private void assertTripIntact() {
         assertThat(count("SELECT count(*) FROM trips WHERE id=?", TRIP)).isOne();
-        assertThat(count("SELECT count(*) FROM trip_days WHERE trip_id=?", TRIP)).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM itineraries WHERE trip_id=?", TRIP)).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM itinerary_favorites WHERE itinerary_id=?", PUBLIC)).isEqualTo(2);
-        assertThat(count("SELECT count(*) FROM itinerary_ranking() WHERE itinerary_id=?", PUBLIC)).isOne();
+        assertThat(count("SELECT count(*) FROM itineraries WHERE trip_id=?", TRIP)).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
     }
 
     @Test
-    void previewAndDeletionRequireAnActiveOwner() throws Exception {
+    void routesRequireAnActiveOwner() throws Exception {
         mvc.perform(get(PREVIEW)).andExpect(status().isUnauthorized());
         mvc.perform(delete(PATH + "?confirm=true")).andExpect(status().isUnauthorized());
         mvc.perform(get(PREVIEW).header("Authorization", "Bearer other")).andExpect(status().isForbidden());
         mvc.perform(delete(PATH + "?confirm=true").header("Authorization", "Bearer other")).andExpect(status().isForbidden());
+        mvc.perform(get(PATH + "/places").header("Authorization", "Bearer other")).andExpect(status().isForbidden());
         jdbc.update("UPDATE users SET status='SUSPENDED' WHERE username='demo_alex'");
         preview("").andExpect(status().isForbidden());
         remove("?confirm=true").andExpect(status().isForbidden());
     }
 
     @Test
-    void shorteningMovesAndRemovesActivitiesInOneTransaction() throws Exception {
-        jdbc.update("""
-                INSERT INTO itinerary_activities(itinerary_id,trip_day_id,name,position)
-                SELECT ?,id,'Move me',1 FROM trip_days WHERE trip_id=? AND day_number=3
-                """, PUBLIC, TRIP);
-        jdbc.update("""
-                INSERT INTO itinerary_activities(itinerary_id,trip_day_id,name,position)
-                SELECT ?,id,'Remove me',1 FROM trip_days WHERE trip_id=? AND day_number=2
-                """, PRIVATE, TRIP);
+    void periodChangeThatLeavesItinerariesOutsideReturnsConflict() throws Exception {
         edit("""
-                {"durationDays":1,"resolutions":[null]}
-                """).andExpect(status().isBadRequest());
+                {"endDate":"2030-01-13"}
+                """).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts.length()").value(1))
+                .andExpect(jsonPath("$.conflicts[0].id").value(BEACH.toString()));
         edit("""
-                {"durationDays":1,"resolutions":[{"dayNumber":3,"action":"MOVE","targetDay":1}]}
-                """).andExpect(status().isBadRequest());
+                {"startDate":"2030-01-11"}
+                """).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.conflicts[0].id").value(CITY.toString()));
+        assertThat(count("SELECT count(*) FROM trips WHERE id=? AND start_date='2030-01-10' AND end_date='2030-01-14'", TRIP))
+                .isOne();
+
         edit("""
-                {"durationDays":1,"resolutions":[{"dayNumber":3,"action":"MOVE","targetDay":1},{"dayNumber":2,"action":"REMOVE"}]}
-                """).andExpect(status().isOk()).andExpect(jsonPath("$.durationDays").value(1));
-        assertThat(count("SELECT count(*) FROM itinerary_activities WHERE itinerary_id=? AND name='Remove me'", PRIVATE)).isZero();
-        assertThat(count("""
-                SELECT count(*) FROM itinerary_activities a JOIN trip_days d ON d.id=a.trip_day_id
-                WHERE a.itinerary_id=? AND a.name='Move me' AND d.day_number=1 AND a.position=3
-                """, PUBLIC)).isOne();
+                {"startDate":"2030-01-09","endDate":"2030-01-20","name":"Extended trip"}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.durationDays").value(12))
+                .andExpect(jsonPath("$.name").value("Extended trip"));
+        assertTripIntact();
     }
 
     @Test
-    void removingLastLocatedPublicActivityReturnsConflictAndRestoresPeriod() throws Exception {
-        jdbc.update("""
-                UPDATE itinerary_activities SET trip_day_id=(SELECT id FROM trip_days WHERE trip_id=? AND day_number=3)
-                WHERE itinerary_id=?
-                """, TRIP, PUBLIC);
-        edit("""
-                {"durationDays":1,"resolutions":[{"dayNumber":3,"action":"REMOVE"}]}
-                """).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("A public itinerary needs an activity with an identified location"));
-        assertTripIntact();
-        assertThat(count("SELECT duration_days FROM trips WHERE id=?", TRIP)).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM itinerary_activities WHERE itinerary_id=?", PUBLIC)).isEqualTo(2);
+    void placesListsCatalogEntriesUsedByTheTrip() throws Exception {
+        mvc.perform(get(PATH + "/places").header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].name").value("Demo Beach Town"))
+                .andExpect(jsonPath("$.content[1].name").value("Demo City"))
+                .andExpect(jsonPath("$.content[2].name").value("Demo Museum"))
+                .andExpect(jsonPath("$.content[2].countryCode").value("BR"));
+        jdbc.update("DELETE FROM places WHERE external_id = 'demo-museum'");
+        mvc.perform(get(PATH + "/places").header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2));
+        assertThat(count("SELECT count(*) FROM activities WHERE place_id IS NULL")).isEqualTo(3);
     }
 }

@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,31 +20,29 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
-import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.Place;
-import ufcg.software.engineering.trip.share.repository.DestinationRepository;
 import ufcg.software.engineering.trip.share.repository.PlaceRepository;
 import ufcg.software.engineering.trip.share.service.AuthenticatedUser;
 import ufcg.software.engineering.trip.share.service.FirebaseTokenService;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:trip-places-api;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:trip-places-api;DB_CLOSE_DELAY=-1;NON_KEYWORDS=DAY")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class TripPlacesApiTest {
+    private static final LocalDate START = LocalDate.of(2027, 1, 10);
+
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private DestinationRepository destinationRepository;
     @Autowired private PlaceRepository placeRepository;
     @MockitoBean private FirebaseTokenService tokenService;
 
-    private UUID destinationId;
-
     @BeforeEach
     void prepare() throws Exception {
+        jdbc.update("DELETE FROM activities");
+        jdbc.update("DELETE FROM itinerary_days");
+        jdbc.update("DELETE FROM itineraries");
         jdbc.update("DELETE FROM places");
-        jdbc.update("DELETE FROM trip_days");
         jdbc.update("DELETE FROM trips");
-        jdbc.update("DELETE FROM destinations");
         jdbc.update("DELETE FROM users");
         jdbc.update("DELETE FROM auth");
 
@@ -57,10 +56,6 @@ class TripPlacesApiTest {
         register("valid-token", "firebase-uid", "traveler");
         register("other-token", "other-uid", "other");
         register("suspended-token", "suspended-uid", "suspended");
-
-        destinationId = destinationRepository.saveAndFlush(
-                Destination.create("Rio de Janeiro", "Rio de Janeiro", "BR", "America/Sao_Paulo", "DEMO", "rio-br"))
-                .getId();
     }
 
     private void register(String token, String uid, String username) throws Exception {
@@ -78,16 +73,40 @@ class TripPlacesApiTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"title":"Rio","destinationId":"%s","durationDays":3}
-                                """.formatted(destinationId)))
+                                {"name":"Rio","startDate":"2027-01-10","endDate":"2027-01-12"}
+                                """))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return UUID.fromString(body.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1"));
     }
 
     private Place savePlace(String name) {
-        Destination destination = destinationRepository.findById(destinationId).orElseThrow();
-        return placeRepository.saveAndFlush(Place.create(destination, name, "DEMO"));
+        return placeRepository.saveAndFlush(Place.create(name, "DEMO"));
+    }
+
+    private UUID insertItinerary(UUID tripId, Place place) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO itineraries (id, trip_id, place_id, name, start_date, end_date, created_at, updated_at)
+                VALUES (?, ?, ?, 'Parada', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, id, tripId, place == null ? null : place.getId(), START, START.plusDays(2));
+        return id;
+    }
+
+    private void insertActivity(UUID itineraryId, Place place) {
+        UUID dayId = jdbc.queryForList("SELECT id FROM itinerary_days WHERE itinerary_id = ?", UUID.class, itineraryId)
+                .stream().findFirst().orElseGet(() -> {
+                    UUID id = UUID.randomUUID();
+                    jdbc.update("""
+                            INSERT INTO itinerary_days (id, itinerary_id, day, created_at, updated_at)
+                            VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                            """, id, itineraryId, START);
+                    return id;
+                });
+        jdbc.update("""
+                INSERT INTO activities (id, itinerary_day_id, place_id, name, created_at, updated_at)
+                VALUES (?, ?, ?, 'Atividade', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, UUID.randomUUID(), dayId, place.getId());
     }
 
     private ResultActions getPlaces(String token, UUID tripId, String query) throws Exception {
@@ -96,34 +115,33 @@ class TripPlacesApiTest {
     }
 
     @Test
-    void getPlaces_defaultPagination_shouldReturnCardsOrderedByName() throws Exception {
+    void getPlaces_defaultPagination_shouldReturnPlacesOfItinerariesAndActivitiesOrderedByName() throws Exception {
         UUID tripId = createTrip("valid-token");
-        savePlace("Beta");
-        Place rich = savePlace("Alpha");
+        Place city = savePlace("Beta City");
+        Place rich = savePlace("Alpha Museum");
         jdbc.update("""
-                UPDATE places SET address = ?, neighborhood = ?, description = ?, latitude = ?,
-                    longitude = ?, estimated_visit_minutes = ?, estimated_cost = ?, currency = ?
+                UPDATE places SET description = ?, address = ?, region = ?, country_code = ?,
+                    latitude = ?, longitude = ?
                 WHERE id = ?
-                """, "Rua Exemplo, 100", "Centro", "Ponto turístico",
-                new BigDecimal("12.345678"), new BigDecimal("-54.123456"), 90,
-                new BigDecimal("25.50"), "BRL", rich.getId());
+                """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
+                new BigDecimal("12.345678"), new BigDecimal("-54.123456"), rich.getId());
+        UUID itineraryId = insertItinerary(tripId, city);
+        insertActivity(itineraryId, rich);
 
         getPlaces("valid-token", tripId, "")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].id").value(rich.getId().toString()))
-                .andExpect(jsonPath("$.content[0].name").value("Alpha"))
-                .andExpect(jsonPath("$.content[0].address").value("Rua Exemplo, 100"))
-                .andExpect(jsonPath("$.content[0].neighborhood").value("Centro"))
+                .andExpect(jsonPath("$.content[0].name").value("Alpha Museum"))
                 .andExpect(jsonPath("$.content[0].description").value("Ponto turístico"))
+                .andExpect(jsonPath("$.content[0].address").value("Rua Exemplo, 100"))
+                .andExpect(jsonPath("$.content[0].region").value("Rio de Janeiro"))
+                .andExpect(jsonPath("$.content[0].countryCode").value("BR"))
                 .andExpect(jsonPath("$.content[0].latitude").value(12.345678))
                 .andExpect(jsonPath("$.content[0].longitude").value(-54.123456))
-                .andExpect(jsonPath("$.content[0].estimatedVisitMinutes").value(90))
-                .andExpect(jsonPath("$.content[0].estimatedCost").value(25.5))
-                .andExpect(jsonPath("$.content[0].currency").value("BRL"))
-                .andExpect(jsonPath("$.content[1].name").value("Beta"))
+                .andExpect(jsonPath("$.content[1].id").value(city.getId().toString()))
                 .andExpect(jsonPath("$.content[1].address").isEmpty())
-                .andExpect(jsonPath("$.content[1].estimatedCost").isEmpty())
+                .andExpect(jsonPath("$.content[1].latitude").isEmpty())
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(2))
@@ -132,11 +150,44 @@ class TripPlacesApiTest {
     }
 
     @Test
+    void getPlaces_placeUsedSeveralTimes_shouldAppearOnce() throws Exception {
+        UUID tripId = createTrip("valid-token");
+        Place place = savePlace("Alpha");
+        UUID itineraryId = insertItinerary(tripId, place);
+        insertActivity(itineraryId, place);
+        insertActivity(itineraryId, place);
+
+        getPlaces("valid-token", tripId, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void getPlaces_shouldExcludeUnusedPlacesAndOtherTrips() throws Exception {
+        UUID tripId = createTrip("valid-token");
+        UUID otherTripId = createTrip("other-token");
+        Place used = savePlace("Used");
+        savePlace("Unused");
+        Place otherTripPlace = savePlace("Other trip");
+        UUID itineraryWithoutPlace = insertItinerary(tripId, null);
+        insertActivity(itineraryWithoutPlace, used);
+        insertItinerary(otherTripId, otherTripPlace);
+
+        getPlaces("valid-token", tripId, "")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].name").value("Used"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
     void getPlaces_secondPage_shouldRespectPageAndSize() throws Exception {
         UUID tripId = createTrip("valid-token");
-        savePlace("Alpha");
-        savePlace("Beta");
+        UUID itineraryId = insertItinerary(tripId, savePlace("Alpha"));
+        insertActivity(itineraryId, savePlace("Beta"));
         Place gamma = savePlace("Gamma");
+        insertActivity(itineraryId, gamma);
 
         getPlaces("valid-token", tripId, "?page=1&size=2")
                 .andExpect(status().isOk())
@@ -150,25 +201,7 @@ class TripPlacesApiTest {
     }
 
     @Test
-    void getPlaces_shouldExcludeRemovedPlacesAndOtherDestinations() throws Exception {
-        UUID tripId = createTrip("valid-token");
-        Place removed = savePlace("Alpha");
-        savePlace("Beta");
-        jdbc.update("UPDATE places SET removed_at = CURRENT_TIMESTAMP WHERE id = ?", removed.getId());
-
-        Destination otherDestination = destinationRepository.saveAndFlush(
-                Destination.create("Salvador", "Bahia", "BR", "America/Bahia", "DEMO", "ssa-br"));
-        placeRepository.saveAndFlush(Place.create(otherDestination, "Aardvark", "DEMO"));
-
-        getPlaces("valid-token", tripId, "")
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].name").value("Beta"))
-                .andExpect(jsonPath("$.totalElements").value(1));
-    }
-
-    @Test
-    void getPlaces_emptyPage_shouldReturn200WithEmptyContent() throws Exception {
+    void getPlaces_tripWithoutPlaces_shouldReturn200WithEmptyContent() throws Exception {
         UUID tripId = createTrip("valid-token");
 
         getPlaces("valid-token", tripId, "?page=2&size=10")
@@ -182,7 +215,7 @@ class TripPlacesApiTest {
     @Test
     void getPlaces_sizeAboveLimit_shouldClampTo100() throws Exception {
         UUID tripId = createTrip("valid-token");
-        savePlace("Alpha");
+        insertItinerary(tripId, savePlace("Alpha"));
 
         getPlaces("valid-token", tripId, "?size=500")
                 .andExpect(status().isOk())

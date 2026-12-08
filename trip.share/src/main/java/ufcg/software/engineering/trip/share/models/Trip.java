@@ -10,6 +10,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 
 @Entity
@@ -23,29 +25,20 @@ public class Trip {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_trips_user"))
+    @OnDelete(action = OnDeleteAction.CASCADE)
     private User user;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "destination_id", nullable = false, foreignKey = @ForeignKey(name = "fk_trips_destination"))
-    private Destination destination;
+    @Column(nullable = false, length = 120)
+    private String name;
 
-    @Column(nullable = false, columnDefinition = "text")
-    private String title;
+    @Column(length = 120)
+    private String origin;
 
-    @Column(name = "starts_on")
-    private LocalDate startsOn;
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
 
-    @Column(name = "ends_on")
-    private LocalDate endsOn;
-
-    @Column(name = "duration_days", nullable = false)
-    private Integer durationDays;
-
-    @Column(name = "pace_code", columnDefinition = "text")
-    private String paceCode;
-
-    @Column(name = "transport_mode_code", columnDefinition = "text")
-    private String transportModeCode;
+    @Column(name = "end_date", nullable = false)
+    private LocalDate endDate;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -59,50 +52,33 @@ public class Trip {
     @Column(nullable = false)
     private Long version;
 
-    public static Trip create(User user, Destination destination, String title,
-                              LocalDate startsOn, LocalDate endsOn) {
-        return create(
-                user,
-                destination,
-                title,
-                Objects.requireNonNull(startsOn),
-                Objects.requireNonNull(endsOn),
-                calculateDurationDays(startsOn, endsOn));
-    }
-
-    public static Trip create(User user, Destination destination, String title, int durationDays) {
-        return create(user, destination, title, null, null, durationDays);
-    }
-
-    private static Trip create(User user, Destination destination, String title,
-                               LocalDate startsOn, LocalDate endsOn, int durationDays) {
+    public static Trip create(User user, String name, String origin, LocalDate startDate, LocalDate endDate) {
         Trip trip = new Trip();
         trip.user = Objects.requireNonNull(user);
-        trip.destination = Objects.requireNonNull(destination);
-        trip.title = Objects.requireNonNull(title).trim();
-        trip.startsOn = startsOn;
-        trip.endsOn = endsOn;
-        trip.durationDays = durationDays;
+        trip.name = Objects.requireNonNull(name).trim();
+        trip.origin = normalizeOrigin(origin);
+        trip.startDate = Objects.requireNonNull(startDate);
+        trip.endDate = Objects.requireNonNull(endDate);
         return trip;
     }
 
-    public void update(String title, Destination destination, LocalDate startsOn, LocalDate endsOn, Integer durationDays) {
-        if (title != null) {
-            this.title = title.trim();
+    /** Null arguments keep the current value; a blank origin clears it. */
+    public void update(String name, String origin, LocalDate startDate, LocalDate endDate) {
+        if (name != null) {
+            this.name = name.trim();
         }
-        if (destination != null) {
-            this.destination = destination;
+        if (origin != null) {
+            this.origin = normalizeOrigin(origin);
         }
-        this.startsOn = startsOn;
-        this.endsOn = endsOn;
-        this.durationDays = durationDays;
+        this.startDate = Objects.requireNonNull(startDate);
+        this.endDate = Objects.requireNonNull(endDate);
     }
 
     public int getDurationDays() {
-        return durationDays != null ? durationDays : calculateDurationDays(startsOn, endsOn);
+        return Math.toIntExact(ChronoUnit.DAYS.between(startDate, endDate) + 1);
     }
 
-    public static int calculateDurationDays(LocalDate startsOn, LocalDate endsOn) {
-        return Math.toIntExact(ChronoUnit.DAYS.between(startsOn, endsOn) + 1);
+    private static String normalizeOrigin(String origin) {
+        return origin == null || origin.isBlank() ? null : origin.trim();
     }
 }

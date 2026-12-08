@@ -1,0 +1,54 @@
+package ufcg.software.engineering.trip.share.models;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.annotations.UpdateTimestamp;
+
+/** A stop of a trip, with its own period inside the trip period. */
+@Entity
+@Table(name = "itineraries")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Itinerary {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "trip_id", nullable = false, foreignKey = @ForeignKey(name = "fk_itineraries_trip"))
+    @OnDelete(action = OnDeleteAction.CASCADE)
+    private Trip trip;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "place_id", foreignKey = @ForeignKey(name = "fk_itineraries_place"))
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private Place place;
+
+    @Column(nullable = false, length = 120)
+    private String name;
+
+    @Column(columnDefinition = "text")
+    private String description;
+
+    @Column(name = "start_date", nullable = false)
+    private LocalDate startDate;
+
+    @Column(name = "end_date", nullable = false)
+    private LocalDate endDate;
+
+    @CreationTimestamp
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @UpdateTimestamp
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+}

@@ -13,11 +13,10 @@ Para executar os exemplos das páginas, prepare estas variáveis no terminal, su
 ```bash
 export BASE_URL='http://localhost:8080'
 export FIREBASE_ID_TOKEN='SUBSTITUA_PELO_ID_TOKEN'
-export DESTINATION_ID='20000000-0000-0000-0000-000000000001'
 export TRIP_ID='40000000-0000-0000-0000-000000000001'
 ```
 
-`DESTINATION_ID` deve existir em `destinations`. Para operações sobre uma viagem existente, `TRIP_ID` deve pertencer ao perfil autenticado. Após criar uma viagem, use o `id` retornado. Os exemplos de resposta são ilustrativos, não registros garantidos de um seed.
+Para operações sobre uma viagem existente, `TRIP_ID` deve pertencer ao perfil autenticado. Após criar uma viagem, use o `id` retornado. Os exemplos de resposta são ilustrativos, não registros garantidos de um seed.
 
 ## Autenticação e autorização
 
@@ -31,11 +30,11 @@ Veja o [fluxo de autenticação](../auth.md) para os detalhes do Firebase.
 
 ## Valores ausentes, nulos e vazios
 
-Na criação, `title` e `destinationId` não podem estar ausentes ou nulos. Datas e duração seguem as combinações descritas em [criar viagem](trips/create-trip.md).
+Na criação, `name`, `startDate` e `endDate` não podem estar ausentes ou nulos; `origin` é opcional. Veja [criar viagem](trips/create-trip.md).
 
-No PATCH, os campos ausentes ou `null` não substituem os valores existentes. Não é possível apagar datas com `null`. Um objeto `{}` é aceito. `resolutions` ausente, `null` ou `[]` significa que nenhuma resolução foi enviada. Um item `null` dentro dessa lista é inválido.
+No PATCH, os campos ausentes ou `null` não substituem os valores existentes. Não é possível apagar datas com `null`. Um objeto `{}` é aceito.
 
-Strings vazias não equivalem a omissão: título vazio ou apenas com espaços é rejeitado. O título é salvo com `trim()`. A criação não declara limite de tamanho para o título; a edição valida até 120 caracteres antes de aplicar `trim()`.
+Strings vazias não equivalem a omissão: nome vazio ou apenas com espaços é rejeitado, e `origin` vazio ou só com espaços é salvo como `null` (no PATCH, remove a origem). Nome e origem são salvos com `trim()` e validados até 120 caracteres antes dele.
 
 ## Paginação
 
@@ -92,7 +91,7 @@ As respostas `401` incluem `WWW-Authenticate: Bearer`. As páginas das operaçõ
 
 Criação, edição e exclusão executam em transação: alterações no banco são confirmadas juntas ou revertidas em caso de falha. A prévia usa leitura com isolamento `REPEATABLE_READ` dentro de uma única chamada; a listagem de lugares usa transação somente de leitura, com o isolamento padrão.
 
-Não há chave de idempotência, `ETag` ou `If-Match` implementado nesses controllers. Repetir um POST cria outra viagem. Repetir um DELETE após a exclusão retorna `404`. Repetir um PATCH com resoluções de redução já aplicadas pode retornar `400`, pois a viagem já terá a nova duração. Se uma resposta se perder, não presuma que a escrita falhou.
+Não há chave de idempotência, `ETag` ou `If-Match` implementado nesses controllers. Repetir um POST cria outra viagem. Repetir um DELETE após a exclusão retorna `404`. Repetir um PATCH com os mesmos valores é inofensivo e retorna `200`. Se uma resposta se perder, não presuma que a escrita falhou.
 
 ## Fontes da implementação
 

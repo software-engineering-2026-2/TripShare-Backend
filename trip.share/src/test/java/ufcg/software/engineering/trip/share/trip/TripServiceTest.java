@@ -1,8 +1,10 @@
 package ufcg.software.engineering.trip.share.trip;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -11,9 +13,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import ufcg.software.engineering.trip.share.dto.DayResolution;
+import ufcg.software.engineering.trip.share.dto.ItineraryConflict;
 import ufcg.software.engineering.trip.share.dto.UpdateTripRequest;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
+import ufcg.software.engineering.trip.share.exceptions.TripPeriodConflictException;
 import ufcg.software.engineering.trip.share.models.Trip;
 import ufcg.software.engineering.trip.share.models.User;
 import ufcg.software.engineering.trip.share.repository.*;
@@ -22,10 +25,12 @@ import ufcg.software.engineering.trip.share.service.TripService;
 
 @ExtendWith(MockitoExtension.class)
 class TripServiceTest {
+    private static final LocalDate START = LocalDate.of(2030, 1, 10);
+    private static final LocalDate END = LocalDate.of(2030, 1, 14);
+
     @Mock TripRepository trips;
-    @Mock TripDayRepository days;
     @Mock UserRepository users;
-    @Mock DestinationRepository destinations;
+    @Mock PlaceRepository places;
     @InjectMocks TripService service;
 
     private final UUID tripId = UUID.randomUUID();
@@ -68,18 +73,31 @@ class TripServiceTest {
     }
 
     @Test
-    void duplicateResolutionRejectsEntireBatchBeforeMovingActivities() {
+    void shrinkingPeriodWithItinerariesOutsideRejectsUpdateBeforeSaving() {
         Trip trip = loadTrip(true);
-        when(trip.getDurationDays()).thenReturn(3);
-        when(trip.getId()).thenReturn(tripId);
-        var conflict = mock(TripDayRepository.ActivityConflict.class);
-        when(conflict.getDayNumber()).thenReturn(3);
-        when(days.findActivityConflictsAfterDuration(tripId, 2)).thenReturn(List.of(conflict));
-        var move = new DayResolution(3, DayResolution.Action.MOVE, 1);
-        var request = new UpdateTripRequest(null, null, null, null, 2, List.of(move, move));
+        when(trip.getStartDate()).thenReturn(START);
+        when(trip.getEndDate()).thenReturn(END);
+        var conflict = new ItineraryConflict(UUID.randomUUID(), "Porto", START.plusDays(3), END);
+        when(trips.findItinerariesOutsidePeriod(tripId, START, START.plusDays(1))).thenReturn(List.of(conflict));
+
+        var request = new UpdateTripRequest(null, null, null, START.plusDays(1));
         assertThatThrownBy(() -> service.updateTrip(tripId, request, identity))
-                .isInstanceOf(TripException.class).hasMessage("INVALID_RESOLUTIONS");
-        verify(days, never()).moveActivities(any(), any());
+                .isInstanceOfSatisfying(TripPeriodConflictException.class,
+                        exception -> assertThat(exception.getConflicts()).containsExactly(conflict));
+        verify(trip, never()).update(any(), any(), any(), any());
         verify(trips, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void unchangedPeriodSkipsItineraryCheck() {
+        Trip trip = loadTrip(true);
+        when(trip.getStartDate()).thenReturn(START);
+        when(trip.getEndDate()).thenReturn(END);
+        when(trips.saveAndFlush(trip)).thenReturn(trip);
+
+        service.updateTrip(tripId, new UpdateTripRequest("Novo nome", null, null, null), identity);
+
+        verify(trips, never()).findItinerariesOutsidePeriod(any(), any(), any());
+        verify(trip).update("Novo nome", null, START, END);
     }
 }
