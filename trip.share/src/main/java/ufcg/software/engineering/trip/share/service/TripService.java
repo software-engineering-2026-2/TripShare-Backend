@@ -13,7 +13,9 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -46,6 +48,24 @@ public class TripService {
         validatePeriod(request.startDate(), request.endDate());
         Trip trip = Trip.create(user, request.name(), request.origin(), request.startDate(), request.endDate());
         return TripResponse.from(tripRepository.saveAndFlush(trip));
+    }
+
+    @Transactional(readOnly = true)
+    public TripsResponse listTrips(AuthenticatedUser identity, int page, int size) {
+        User user = activeUser(identity);
+        validatePagination(page, size);
+        PageRequest pageable = PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE),
+                Sort.by(Sort.Order.desc("startDate"), Sort.Order.asc("id")));
+        // JPA limits query offsets to int; pages past that range must still be empty pages.
+        Page<Trip> trips = pageable.getOffset() > Integer.MAX_VALUE
+                ? new PageImpl<>(List.of(), pageable, tripRepository.countByUserId(user.getId()))
+                : tripRepository.findByUserId(user.getId(), pageable);
+        return TripsResponse.from(trips.map(TripResponse::from));
+    }
+
+    @Transactional(readOnly = true)
+    public TripResponse getTrip(UUID tripId, AuthenticatedUser identity) {
+        return TripResponse.from(ownedTrip(tripId, identity));
     }
 
     @Transactional

@@ -28,6 +28,19 @@ public class TripController {
         this.tripService = tripService;
     }
 
+    @GetMapping
+    public TripsResponse listTrips(@RequestParam(defaultValue = "0") int page,
+                                   @RequestParam(defaultValue = "20") int size,
+                                   @AuthenticationPrincipal AuthenticatedUser identity) {
+        return tripService.listTrips(identity, page, size);
+    }
+
+    @GetMapping("/{id}")
+    public TripResponse getTrip(@PathVariable UUID id,
+                               @AuthenticationPrincipal AuthenticatedUser identity) {
+        return tripService.getTrip(id, identity);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TripResponse createTrip(@AuthenticationPrincipal AuthenticatedUser identity,
