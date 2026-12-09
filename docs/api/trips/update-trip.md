@@ -25,7 +25,7 @@ Exige ID token Firebase, perfil ativo, propriedade da viagem e `Content-Type: ap
 4. Para encurtar a viagem nesse caso, ajuste ou remova antes os itinerários listados. Esta operação nunca move nem remove itinerários, dias ou atividades.
 5. Aumentar o período não cria nada; os itinerários continuam onde estavam.
 
-O banco reforça a regra 3 com o trigger `trg_trips_period`. Se outra transação criar um itinerário fora do período entre a verificação e a gravação, a gravação falha com `500` (`Database operation failed`).
+O banco reforça a regra 3 com o trigger `trg_trips_period`. Se uma corrida concorrente provocar uma violação conhecida dessa regra na gravação, o handler retorna `409` com `Adjust itineraries outside the new trip period first`, no envelope `{status, message}`, sem `conflicts`. Outras violações mantêm o tratamento comum.
 
 ## Exemplos de chamada
 
@@ -91,6 +91,7 @@ Exemplo de resposta `409`, quando um itinerário termina depois do novo período
 | `400` | `Invalid request body` | Falha de JSON/DTO, nome em branco ou campo acima de 120 caracteres. |
 | `400` | `End date cannot be before start date` | Período resultante com término anterior ao início. |
 | `409` | `Cannot change trip period: itineraries fall outside the new period` | Itinerários ficariam fora do novo período; resposta inclui `conflicts`. |
+| `409` | `Adjust itineraries outside the new trip period first` | Violação conhecida de período detectada pelo banco, inclusive em corrida concorrente; sem `conflicts`. |
 
 Também se aplicam os erros comuns `401`, `403`, `404` para perfil/viagem, `500` e `503`. UUID inválido no caminho gera `400` do framework; veja as [convenções](../conventions.md#erros-compartilhados).
 
