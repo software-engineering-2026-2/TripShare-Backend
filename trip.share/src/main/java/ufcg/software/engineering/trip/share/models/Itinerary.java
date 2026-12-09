@@ -3,6 +3,7 @@ package ufcg.software.engineering.trip.share.models;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -51,4 +52,35 @@ public class Itinerary {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    public static Itinerary create(Trip trip, String name, String description, Place place,
+                                   LocalDate startDate, LocalDate endDate) {
+        Itinerary itinerary = new Itinerary();
+        itinerary.trip = Objects.requireNonNull(trip);
+        itinerary.name = Objects.requireNonNull(name).trim();
+        itinerary.description = normalizeDescription(description);
+        itinerary.place = place;
+        itinerary.startDate = Objects.requireNonNull(startDate);
+        itinerary.endDate = Objects.requireNonNull(endDate);
+        return itinerary;
+    }
+
+    /** Null arguments keep the current value; a blank description clears it. */
+    public void update(String name, String description, Place place, LocalDate startDate, LocalDate endDate) {
+        if (name != null) {
+            this.name = name.trim();
+        }
+        if (description != null) {
+            this.description = normalizeDescription(description);
+        }
+        if (place != null) {
+            this.place = place;
+        }
+        this.startDate = Objects.requireNonNull(startDate);
+        this.endDate = Objects.requireNonNull(endDate);
+    }
+
+    private static String normalizeDescription(String description) {
+        return description == null || description.isBlank() ? null : description.trim();
+    }
 }
