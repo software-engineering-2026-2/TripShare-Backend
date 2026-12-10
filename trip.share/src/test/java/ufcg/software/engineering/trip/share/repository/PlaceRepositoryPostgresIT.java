@@ -3,9 +3,10 @@ package ufcg.software.engineering.trip.share.repository;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.math.BigDecimal;
-
+import java.util.UUID;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -14,13 +15,14 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.Place;
 
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 class PlaceRepositoryPostgresIT {
     private static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:16-alpine");
+    private static final UUID TRIP = UUID.fromString("40000000-0000-0000-0000-000000000001");
+    private static final UUID OTHER_TRIP = UUID.fromString("40000000-0000-0000-0000-000000000002");
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry properties) {
@@ -38,81 +40,115 @@ class PlaceRepositoryPostgresIT {
     }
 
     @Autowired private PlaceRepository places;
-    @Autowired private DestinationRepository destinations;
     @Autowired private EntityManager entityManager;
 
+    private void sql(String statement, Object... parameters) {
+        var query = entityManager.createNativeQuery(statement);
+        for (int i = 0; i < parameters.length; i++) {
+            query.setParameter(i + 1, parameters[i]);
+        }
+        query.executeUpdate();
+    }
+
+    @BeforeEach
+    void createTrips() {
+        sql("INSERT INTO auth(id, uuid) VALUES ('01000000-0000-0000-0000-000000000001', 'test-uid')");
+        sql("""
+                INSERT INTO users(id, auth_id, username, name, email) VALUES
+                ('10000000-0000-0000-0000-000000000001', '01000000-0000-0000-0000-000000000001',
+                 'tester', 'Tester', 'tester@example.invalid')
+                """);
+        for (UUID trip : new UUID[]{TRIP, OTHER_TRIP}) {
+            sql("""
+                    INSERT INTO trips(id, user_id, name, start_date, end_date)
+                    VALUES (?1, '10000000-0000-0000-0000-000000000001', 'Trip', '2030-01-10', '2030-01-12')
+                    """, trip);
+        }
+    }
+
+    private UUID itinerary(UUID trip, Place place) {
+        UUID id = UUID.randomUUID();
+        sql("""
+                INSERT INTO itineraries(id, trip_id, name, start_date, end_date)
+                VALUES (?1, ?2, 'Stop', '2030-01-10', '2030-01-12')
+                """, id, trip);
+        if (place != null) {
+            sql("UPDATE itineraries SET place_id = ?1 WHERE id = ?2", place.getId(), id);
+        }
+        return id;
+    }
+
+    private void activity(UUID itinerary, Place place) {
+        sql("""
+                INSERT INTO itinerary_days(itinerary_id, day) VALUES (?1, '2030-01-10')
+                ON CONFLICT (itinerary_id, day) DO NOTHING
+                """, itinerary);
+        sql("""
+                INSERT INTO activities(itinerary_day_id, place_id, name)
+                SELECT id, ?2, 'Visit' FROM itinerary_days WHERE itinerary_id = ?1
+                """, itinerary, place.getId());
+    }
+
     @Test
-    void findByDestination_shouldFilterRemovedAndOrderStablyWithinPage() {
-        Destination destination = destinations.save(Destination.create("Test", null, "BR", "UTC", "test", null));
-        Destination other = destinations.save(Destination.create("Other", null, "US", "UTC", "test", null));
-        Place beta = places.save(Place.create(destination, "Beta", "test"));
-        places.save(Place.create(destination, "Alpha", "test"));
-        places.save(Place.create(destination, "Alpha", "test"));
-        places.save(Place.create(other, "Aardvark", "test"));
+    void findUsedByTrip_shouldReturnDistinctPlacesOfTheTripOrderedStably() {
+        Place beta = places.save(Place.create("Beta", "test"));
+        Place alpha1 = places.save(Place.create("Alpha", "test"));
+        Place alpha2 = places.save(Place.create("Alpha", "test"));
+        Place other = places.save(Place.create("Aardvark", "test"));
+        places.save(Place.create("Unused", "test"));
         places.flush();
-        entityManager.createNativeQuery("update places set removed_at = CURRENT_TIMESTAMP where id = :id")
-                .setParameter("id", beta.getId()).executeUpdate();
+        UUID stop = itinerary(TRIP, beta);
+        activity(stop, alpha1);
+        activity(itinerary(TRIP, null), alpha2);
+        activity(stop, beta);
+        itinerary(OTHER_TRIP, other);
         entityManager.clear();
 
-        var firstPage = places.findByDestinationIdAndRemovedAtIsNullOrderByNameAscIdAsc(
-                destination.getId(), PageRequest.of(0, 2));
-        var secondPage = places.findByDestinationIdAndRemovedAtIsNullOrderByNameAscIdAsc(
-                destination.getId(), PageRequest.of(1, 2));
+        var firstPage = places.findUsedByTrip(TRIP, PageRequest.of(0, 2));
+        var secondPage = places.findUsedByTrip(TRIP, PageRequest.of(1, 2));
 
         assertThat(firstPage.getContent()).extracting(Place::getName).containsExactly("Alpha", "Alpha");
         // Postgres orders uuid lexicographically by bytes; compare the hex string instead of UUID.compareTo
         assertThat(firstPage.getContent()).extracting(place -> place.getId().toString()).isSorted();
-        assertThat(firstPage.getTotalElements()).isEqualTo(2);
-        assertThat(secondPage).isEmpty();
+        assertThat(firstPage.getTotalElements()).isEqualTo(3);
+        assertThat(secondPage.getContent()).extracting(Place::getName).containsExactly("Beta");
     }
 
     @Test
-    void findByDestination_shouldPreserveUnknownValues() {
-        Destination destination = destinations.save(Destination.create("Test", null, "BR", "UTC", "test", null));
-        Place rich = places.save(Place.create(destination, "Rich", "test"));
-        places.save(Place.create(destination, "Sparse", "test"));
+    void findUsedByTrip_shouldPreserveUnknownValues() {
+        Place rich = places.save(Place.create("Rich", "test"));
+        Place sparse = places.save(Place.create("Sparse", "test"));
         places.flush();
-        entityManager.createNativeQuery("""
-                update places set address = :address, neighborhood = :neighborhood, description = :description,
-                    latitude = :latitude, longitude = :longitude, estimated_visit_minutes = :minutes,
-                    estimated_cost = :cost, currency = :currency
-                where id = :id
-                """)
-                .setParameter("address", "Rua Exemplo, 100")
-                .setParameter("neighborhood", "Centro")
-                .setParameter("description", "Ponto turístico")
-                .setParameter("latitude", new BigDecimal("12.345678"))
-                .setParameter("longitude", new BigDecimal("-54.123456"))
-                .setParameter("minutes", 90)
-                .setParameter("cost", new BigDecimal("25.50"))
-                .setParameter("currency", "BRL")
-                .setParameter("id", rich.getId())
-                .executeUpdate();
+        sql("""
+                UPDATE places SET description = ?1, address = ?2, region = ?3, country_code = ?4,
+                    latitude = ?5, longitude = ?6, external_id = ?7, source_url = ?8
+                WHERE id = ?9
+                """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
+                new BigDecimal("12.345678"), new BigDecimal("-54.123456"), "rich-1", "https://example.invalid/rich",
+                rich.getId());
+        activity(itinerary(TRIP, rich), sparse);
         entityManager.clear();
 
-        var found = places.findByDestinationIdAndRemovedAtIsNullOrderByNameAscIdAsc(
-                destination.getId(), PageRequest.of(0, 20)).getContent();
+        var found = places.findUsedByTrip(TRIP, PageRequest.of(0, 20)).getContent();
 
         Place richPlace = found.get(0);
         assertThat(richPlace.getId()).isEqualTo(rich.getId());
-        assertThat(richPlace.getName()).isEqualTo("Rich");
-        assertThat(richPlace.getAddress()).isEqualTo("Rua Exemplo, 100");
-        assertThat(richPlace.getNeighborhood()).isEqualTo("Centro");
         assertThat(richPlace.getDescription()).isEqualTo("Ponto turístico");
+        assertThat(richPlace.getAddress()).isEqualTo("Rua Exemplo, 100");
+        assertThat(richPlace.getRegion()).isEqualTo("Rio de Janeiro");
+        assertThat(richPlace.getCountryCode()).isEqualTo("BR");
         assertThat(richPlace.getLatitude()).isEqualByComparingTo("12.345678");
         assertThat(richPlace.getLongitude()).isEqualByComparingTo("-54.123456");
-        assertThat(richPlace.getEstimatedVisitMinutes()).isEqualTo(90);
-        assertThat(richPlace.getEstimatedCost()).isEqualByComparingTo("25.50");
-        assertThat(richPlace.getCurrency()).isEqualTo("BRL");
+        assertThat(richPlace.getExternalId()).isEqualTo("rich-1");
+        assertThat(richPlace.getSourceUrl()).isEqualTo("https://example.invalid/rich");
 
         Place sparsePlace = found.get(1);
-        assertThat(sparsePlace.getAddress()).isNull();
-        assertThat(sparsePlace.getNeighborhood()).isNull();
+        assertThat(sparsePlace.getId()).isEqualTo(sparse.getId());
         assertThat(sparsePlace.getDescription()).isNull();
+        assertThat(sparsePlace.getAddress()).isNull();
+        assertThat(sparsePlace.getRegion()).isNull();
+        assertThat(sparsePlace.getCountryCode()).isNull();
         assertThat(sparsePlace.getLatitude()).isNull();
         assertThat(sparsePlace.getLongitude()).isNull();
-        assertThat(sparsePlace.getEstimatedVisitMinutes()).isNull();
-        assertThat(sparsePlace.getEstimatedCost()).isNull();
-        assertThat(sparsePlace.getCurrency()).isNull();
     }
 }

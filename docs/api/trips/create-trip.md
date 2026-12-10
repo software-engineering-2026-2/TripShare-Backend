@@ -1,0 +1,91 @@
+# Criar viagem
+
+`POST /trips` · `operationId: createTrip`
+
+Cria uma viagem para o perfil autenticado. A viagem guarda nome, origem e período; as paradas (itinerários), seus dias e atividades são cadastrados à parte.
+
+[Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: CreateTripRequest e Trip](../../openapi.yaml)
+
+## Acesso e entrada
+
+Exige `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, perfil local ativo e `Content-Type: application/json`. Não recebe parâmetros de caminho ou query. O proprietário é obtido do token; não existe campo de entrada `userId`.
+
+| Campo do body | Tipo | Obrigatório | Regra |
+| --- | --- | --- | --- |
+| `name` | String | Sim | Não vazio nem apenas espaços; até 120 caracteres antes de `trim()`; salvo com `trim()`. |
+| `origin` | String ou `null` | Não | Cidade de partida; até 120 caracteres. Vazio ou só espaços é salvo como `null`; os demais valores com `trim()`. |
+| `startDate` | Data | Sim | Formato `YYYY-MM-DD`. |
+| `endDate` | Data | Sim | Igual ou posterior a `startDate`. |
+
+Campos desconhecidos, como os antigos `title`, `destinationId` e `durationDays`, são ignorados.
+
+## Regras de negócio
+
+1. Valida o perfil e impede criação por usuário suspenso.
+2. Exige as duas datas, com `endDate >= startDate`. Datas iguais representam um dia. Não há restrição que exija datas futuras.
+3. Calcula `durationDays = endDate - startDate + 1`; a duração não é armazenada.
+4. Grava somente a viagem. Nenhum itinerário, dia ou atividade é criado automaticamente.
+
+## Exemplo de chamada
+
+Prepare as [variáveis dos exemplos](../conventions.md#endereço-conteúdo-e-exemplos):
+
+```bash
+curl -i -X POST "$BASE_URL/trips" \
+  -H "Authorization: Bearer $FIREBASE_ID_TOKEN" \
+  -H 'Content-Type: application/json' \
+  --data '{"name":"Europa 2027","origin":"Campina Grande","startDate":"2027-01-10","endDate":"2027-01-14"}'
+```
+
+## Resposta de sucesso
+
+`201 Created`, com o objeto `Trip`. O controller não define header `Location`.
+
+```json
+{
+  "id": "40000000-0000-0000-0000-000000000001",
+  "userId": "10000000-0000-0000-0000-000000000001",
+  "name": "Europa 2027",
+  "origin": "Campina Grande",
+  "startDate": "2027-01-10",
+  "endDate": "2027-01-14",
+  "durationDays": 5,
+  "createdAt": "2026-11-17T12:00:00Z",
+  "updatedAt": "2026-11-17T12:00:00Z"
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `id` | UUID da viagem criada; use nas demais operações. |
+| `userId` | UUID interno do perfil proprietário, não o UID Firebase. |
+| `name` | Nome após remoção de espaços nas extremidades. |
+| `origin` | Cidade de partida; `null` quando não informada. |
+| `startDate`, `endDate` | Período da viagem. |
+| `durationDays` | Total de dias do período inclusivo, sempre positivo. |
+| `createdAt`, `updatedAt` | Instantes de criação e última alteração. |
+
+## Erros
+
+| HTTP | Mensagem literal | Condição |
+| --- | --- | --- |
+| `400` | `Invalid request body` | Body ausente/inválido, `name` ausente ou em branco, `name`/`origin` acima de 120 caracteres, data ausente ou não desserializável. |
+| `400` | `End date cannot be before start date` | `endDate` anterior a `startDate`. |
+
+Também se aplicam `401` por autenticação, `403` por suspensão, `404` por perfil inexistente e os erros de infraestrutura `500`/`503` descritos nas [convenções](../conventions.md#erros-compartilhados).
+
+```json
+{"status":400,"message":"End date cannot be before start date"}
+```
+
+## Persistência e repetição
+
+Grava uma linha em `trips` em uma transação. O perfil não é alterado. Repetir a requisição cria outra viagem; não há deduplicação por nome nem chave de idempotência.
+
+## Implementação e testes
+
+- [TripController.createTrip](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/TripController.java) → [TripService.createTrip](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/TripService.java).
+- [CreateTripRequest](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/dto/CreateTripRequest.java), [TripResponse](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/dto/TripResponse.java) e [Trip](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/models/Trip.java).
+- [TripApiTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripApiTest.java): métodos `createTrip_*` cobrem período, origem, autenticação e validações.
+- [TripManagementPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripManagementPostgresIT.java): `createdTripIsPersistedWithTheNewColumns`.
+- [Migração V1](../../../trip.share/src/main/resources/db/migration/V1__create_schema.sql): tabela `trips` e `ck_trips_period`.
