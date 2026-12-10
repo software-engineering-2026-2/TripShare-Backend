@@ -1,6 +1,6 @@
 # Excluir viagem
 
-`DELETE /trips/{id}` · `operationId: deleteTrip`
+`DELETE /trips/{id}` · `operationId: deleteTrip` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
 Exclui fisicamente a viagem e todo o seu planejamento, mediante confirmação explícita do proprietário.
 
@@ -64,14 +64,18 @@ A remoção de `trips` aciona as cascatas das chaves estrangeiras (`ON DELETE CA
 | `itineraries` da viagem | Excluídos. |
 | `itinerary_days` desses itinerários | Excluídos. |
 | `activities` desses dias | Excluídas. |
-| Perfil, catálogo `places` e outras viagens | Preservados. |
+| `cart_items` da viagem (carrinho global e dos dias) | Excluídos. |
+| `trip_interests` (preferências da viagem) | Excluídas. |
+| Perfil, catálogo `places`, lista `interests` e outras viagens | Preservados. |
+
+A [prévia de exclusão](preview-trip-deletion.md) ainda não conta os itens do carrinho.
 
 Tudo ocorre em uma transação. Se a exclusão ou seu commit falhar, os registros removidos pela cascata são restaurados pelo rollback. O serviço não envia mensagens ou notificações externas ao excluir a viagem.
 
 ## Implementação e testes
 
 - [TripController.deleteTrip](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/TripController.java) → [TripService.deleteTrip](../../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/TripService.java).
-- [Migração V1](../../../trip.share/src/main/resources/db/migration/V1__create_schema.sql): chaves estrangeiras com cascata.
+- [Migração V1](../../../trip.share/src/main/resources/db/migration/V1__create_schema.sql) e [V2](../../../trip.share/src/main/resources/db/migration/V2__model_planning_requirements.sql): chaves estrangeiras com cascata.
 - [TripServiceTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripServiceTest.java): confirmação explícita e autorização.
 - [TripManagementPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripManagementPostgresIT.java): `confirmedDeletionCascadesToThePlanningAndPreservesPlaces`, `failedCommitRestoresAllCascadedRows` e `routesRequireAnActiveOwner`.
 - [Guia do banco: exclusão](../../database.md#exclusão).

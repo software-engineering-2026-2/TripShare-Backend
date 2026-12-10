@@ -1,29 +1,26 @@
-# TripShare — Contexto e especificação do projeto
+# TripShare — Contexto, requisitos funcionais e situação da implementação
 
-**Estado:** especificação inicial baseada na descrição fornecida pela equipe; não representa uma verificação das funcionalidades já implementadas.
+**Estado:** requisitos funcionais oficiais `RF-01`–`RF-16` (versão final do documento de requisitos da equipe, após a revisão de escopo de 17 de novembro de 2026), com a situação de cada um no backend.
 
-**Data desta versão:** 10 de novembro de 2026.
+**Data desta versão:** 9 de dezembro de 2026.
 
 ## 1. Como utilizar este documento
 
-Este documento reúne o contexto, os problemas identificados, o escopo funcional proposto e as questões ainda em aberto do TripShare. Serve como referência compartilhada para a equipe e para agentes que trabalhem no projeto.
+Este documento explica o que é o TripShare, para que serve cada funcionalidade e o que o backend já implementa. É a referência de produto para a equipe e para agentes.
 
-- Consulte o contexto e os requisitos relacionados antes de alterar uma funcionalidade.
-- Os requisitos funcionais foram derivados das soluções descritas no material de origem.
-- Os critérios de aceitação são propostas de verificação dessas funcionalidades e precisam ser validados pela equipe.
-- Questões em aberto não devem ser tratadas como regras aprovadas.
-- A presença de um requisito neste documento não significa que ele já está implementado.
-- Se houver divergência entre o documento e o código, registre a diferença e identifique se é uma falha de implementação ou uma mudança de especificação.
+- Antes de alterar uma funcionalidade, leia o RF correspondente (seção 8) e o bloco **Situação no backend**.
+- O texto de cada RF descreve o comportamento **esperado do produto** (frontend e backend). O bloco de situação descreve o **que existe no código** deste repositório.
+- Para detalhes de uma rota, siga o link para [`docs/api/`](api/README.md). O contrato estruturado está em [`openapi.yaml`](openapi.yaml).
+- Questões em aberto e divergências (seção 12) não são regras aprovadas. Não as resolva por conta própria: registre e pergunte.
+- Se o código divergir deste documento, registre a diferença e identifique se é uma falha de implementação ou uma mudança de especificação.
 
 ## 2. Contexto e objetivo
 
-O TripShare propõe uma plataforma com uma experiência simples e personalizada para o planejamento e o compartilhamento de roteiros de viagem. Seu objetivo é facilitar a organização de itinerários e possibilitar a conexão entre viajantes com interesses e gostos em comum.
+O TripShare é uma plataforma de planejamento de viagens. O viajante cadastra uma viagem, descobre locais do destino em um feed, junta as atrações que quer visitar em um carrinho e transforma esse carrinho em um roteiro por dia, gerado automaticamente ou montado à mão, visualizado em timeline e em mapa.
 
-Atualmente, o planejamento de viagens frequentemente exige consultas a diferentes plataformas, como redes sociais, aplicativos de mapas e sites de avaliação. Essa descentralização torna o processo mais demorado e dificulta a reunião e a visualização das informações necessárias.
+O planejamento costuma exigir consultas a redes sociais, aplicativos de mapas e sites de avaliação. Essa descentralização deixa o processo demorado e dificulta reunir as informações. Além disso, roteiros prontos nem sempre correspondem às preferências e à duração da viagem, e roteiros de agências podem ter custo adicional.
 
-Além disso, os roteiros disponíveis nem sempre correspondem às preferências individuais e à duração da viagem. Roteiros oferecidos por agências também podem envolver custos adicionais, limitando as opções conforme os interesses e o orçamento de cada pessoa.
-
-A solução proposta busca centralizar informações, permitir a geração e a personalização de roteiros e incentivar o compartilhamento de experiências. Ao permitir que os usuários consultem, avaliem e compartilhem itinerários, o TripShare pretende tornar o planejamento mais acessível e prático, facilitando a descoberta de atrações e experiências alinhadas aos interesses de cada viajante.
+A solução centraliza a descoberta de locais, a organização das atrações e a geração de roteiros personalizáveis em um só lugar.
 
 ## 3. Problemas identificados
 
@@ -31,292 +28,501 @@ A solução proposta busca centralizar informações, permitir a geração e a p
 
 | Aspecto | Descrição |
 | --- | --- |
-| Problema | As informações necessárias para elaborar um roteiro estão distribuídas entre redes sociais, aplicativos de mapas e sites de avaliação. |
-| Pessoas afetadas | Viajantes que pesquisam atrações, restaurantes, pontos turísticos e outras atividades antes e durante uma viagem. |
-| Impacto | Aumento do tempo e do esforço de planejamento, devido à dificuldade de reunir e visualizar as informações em um único lugar. |
-| Solução proposta | Permitir criar, gerenciar e compartilhar roteiros, organizar atividades por dia e visualizar pontos de interesse em um mapa. |
+| Problema | As informações para montar um roteiro estão distribuídas entre redes sociais, aplicativos de mapas e sites de avaliação. |
+| Pessoas afetadas | Viajantes que pesquisam atrações, restaurantes e pontos turísticos. |
+| Impacto | Mais tempo e esforço de planejamento. |
+| Resposta nos RFs | Feed Explorar e detalhes de locais (RF-06, RF-07), carrinho (RF-08, RF-09), roteiro em timeline e mapa (RF-14, RF-15). |
 
 ### P-002 — Roteiros pouco adequados às preferências individuais
 
 | Aspecto | Descrição |
 | --- | --- |
-| Problema | Os roteiros disponíveis nem sempre correspondem às preferências, aos interesses e à duração da viagem. Roteiros de agências também podem envolver custos adicionais. |
-| Pessoas afetadas | Viajantes que desejam atividades adequadas aos seus interesses e ao tempo disponível. |
-| Impacto | Necessidade de adaptar roteiros existentes ou elaborar itinerários do zero, aumentando o esforço de organização. |
-| Solução proposta | Gerar sugestões de roteiros com base no destino, na duração da estadia e nas preferências informadas, permitindo edição e personalização antes do uso. |
+| Problema | Roteiros disponíveis nem sempre correspondem às preferências, aos interesses e à duração da viagem. |
+| Pessoas afetadas | Viajantes que querem atividades adequadas aos seus interesses e ao tempo disponível. |
+| Impacto | Necessidade de adaptar roteiros existentes ou criar itinerários do zero. |
+| Resposta nos RFs | Restrições de horário (RF-10), geração inteligente (RF-11), montagem e edição manual (RF-12, RF-13), preferências de viagem (RF-16). |
 
-### P-003 — Dificuldade de compartilhar e reutilizar experiências
+### P-003 — Compartilhamento de experiências (fora do escopo atual)
 
-| Aspecto | Descrição |
+Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta inicial, mas foi retirado na revisão de escopo de 17/11. Não há RF vigente para isso. Veja a seção 5.
+
+## 4. Atores
+
+| Ator | Descrição |
 | --- | --- |
-| Problema | As experiências de viagem nem sempre estão disponíveis em formatos que facilitem compartilhamento, avaliação, consulta e reutilização. |
-| Pessoas afetadas | Pessoas que buscam referências para planejar viagens e viajantes interessados em compartilhar experiências e se conectar com usuários de gostos semelhantes. |
-| Impacto | Dificuldade para encontrar referências, avaliar experiências anteriores e descobrir roteiros e usuários com interesses em comum. |
-| Solução proposta | Disponibilizar publicação, compartilhamento, avaliação e interação com roteiros, além de favoritos e consulta aos roteiros mais bem avaliados. |
+| Visitante | Pessoa não autenticada. Pode se cadastrar (RF-01) e entrar (RF-02). |
+| Usuário autenticado | Possui sessão válida (token Firebase) e perfil cadastrado no TripShare. |
+| Proprietário | Usuário autenticado dono da viagem. É o único que pode editar, excluir e planejar a viagem e seus roteiros. |
+| Usuário com acesso ao roteiro | Quem pode visualizar o roteiro (RF-14, RF-15). Hoje equivale ao proprietário, pois as viagens são privadas. |
+| Firebase Authentication | Serviço externo que gerencia credenciais (Google ou e-mail e senha), tokens e redefinição de senha. |
+| Serviço de locais | Fonte externa do catálogo de locais. O backend tem um cliente para o Foursquare Places. |
+| Serviços de rotas e mapas | Fontes externas para deslocamentos (RF-11) e exibição em mapa (RF-15). Ainda não definidos no backend. |
 
-## 4. Público-alvo e atores
+## 5. Escopo
 
-O público-alvo é composto por viajantes que desejam planejar viagens, encontrar referências e compartilhar experiências.
+**No escopo (RF-01–RF-16):** cadastro, autenticação e perfil; cadastro, edição e exclusão de viagens privadas; Feed Explorar e detalhes de locais; carrinho global e do dia; restrições de horário; geração inteligente e montagem manual de roteiros; gestão das atividades; visualização em timeline e mapa; preferências de viagem.
 
-| Ator funcional | Objetivo |
-| --- | --- |
-| Viajante que planeja | Criar, organizar e personalizar um roteiro para sua viagem. |
-| Autor de roteiro | Publicar e compartilhar um itinerário com outros usuários. |
-| Viajante que consulta | Descobrir roteiros, consultar experiências, avaliar e salvar favoritos. |
-
-Esses atores representam formas de uso e podem corresponder à mesma pessoa. Não definem perfis de acesso distintos. As exigências de autenticação e as permissões de cada operação ainda precisam ser especificadas.
-
-## 5. Escopo funcional proposto
-
-O escopo descrito no material de origem inclui:
-
-- Criação e gerenciamento de roteiros de viagem.
-- Organização das atividades por dia.
-- Visualização de pontos de interesse em um mapa.
-- Geração de sugestões a partir de destino, duração da estadia e preferências.
-- Edição e personalização das sugestões.
-- Publicação, compartilhamento e consulta de roteiros.
-- Avaliação e interação com roteiros.
-- Salvamento de roteiros favoritos.
-- Consulta aos roteiros mais bem avaliados.
-
-A conexão entre usuários com interesses semelhantes e a reutilização de experiências são objetivos do produto, mas seus mecanismos específicos ainda não foram definidos. A seleção das funcionalidades para uma primeira versão também está pendente.
-
-Funcionalidades não descritas, como reservas, pagamentos, mensagens privadas e edição colaborativa, não são requisitos estabelecidos por este documento. Sua eventual inclusão depende de uma decisão de escopo.
+**Fora do escopo atual** (retirados na revisão de 17/11; não implementar sem nova decisão): publicação e visibilidade pública de roteiros, compartilhamento, avaliações, comentários e interações, favoritos, ranking de roteiros, seguidores, moderação, reservas, pagamentos, mensagens e edição colaborativa.
 
 ## 6. Conceitos do domínio
 
-| Termo | Definição adotada neste documento |
-| --- | --- |
-| Roteiro ou itinerário | Planejamento de uma viagem que reúne atividades e pontos de interesse, organizados por dia. |
-| Atividade | Item planejado para a viagem, como uma visita a uma atração ou a um restaurante. |
-| Ponto de interesse | Local relevante para o roteiro que pode ser representado em um mapa. |
-| Preferências | Interesses e gostos informados pelo usuário para orientar a personalização. |
-| Sugestão de roteiro | Proposta de itinerário gerada com base nas informações fornecidas pelo usuário. |
-| Publicação | Disponibilização de um roteiro para consulta por outros usuários, conforme regras de visibilidade a definir. |
-| Compartilhamento | Ação de facilitar o acesso de outras pessoas a um roteiro; o mecanismo ainda será definido. |
-| Avaliação | Registro da apreciação de um usuário sobre um roteiro; formato e escala ainda serão definidos. |
-| Favorito | Roteiro salvo por um usuário para consulta posterior. |
-
-## 7. Requisitos funcionais
-
-Os identificadores abaixo devem permanecer estáveis para permitir referências em tarefas, testes e revisões. Os critérios de aceitação são iniciais e não substituem as decisões pendentes da seção 10.
-
-### RF-001 — Criar e gerenciar roteiros
-
-**Descrição:** permitir ao viajante criar um roteiro e gerenciar suas informações e atividades.
-
-**Origem:** P-001.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue criar e consultar um roteiro com as informações fornecidas.
-- O usuário consegue editar as informações e as atividades de um roteiro sobre o qual tenha permissão.
-- As alterações salvas são apresentadas em consultas posteriores.
-
-**Recorte aprovado para a entrega `complete-trip-itinerary-management`:** gerenciamento manual de viagens e itinerários (paradas), incluindo consultas, criação, edição e exclusão. Dias e atividades ficam para outra branch, do RF-02, correspondente ao **RF-002** desta especificação. A parcela de atividades descrita no RF-001 original permanece pendente; esta entrega não representa conclusão integral do RF-001. Não inclui geração automática de roteiro.
-
-O contrato implementado de viagens e itinerários está na [referência das rotas](api/README.md) e no [OpenAPI](openapi.yaml). A autorização exige perfil ativo e propriedade da viagem, inclusive para administradores; períodos são inclusivos e a exclusão exige confirmação explícita.
-
-**A definir:** aspectos do ciclo de vida e permissões que ultrapassem o recorte documentado acima.
-
-### RF-002 — Organizar atividades por dia
-
-**Planejamento aprovado:** dias e atividades serão tratados em outra branch, identificada como RF-02 no planejamento da entrega. Essa referência corresponde ao RF-002 local; as APIs de viagens e itinerários não criam esses filhos automaticamente.
-
-**Descrição:** permitir distribuir as atividades de um roteiro entre os dias da viagem.
-
-**Origem:** P-001.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue associar atividades aos dias do roteiro.
-- Ao consultar o roteiro, consegue identificar as atividades previstas para cada dia.
-- O usuário consegue alterar o dia ao qual uma atividade está associada.
-
-**A definir:** uso de datas ou dias numerados, horários e ordenação das atividades.
-
-### RF-003 — Visualizar pontos de interesse no mapa
-
-**Descrição:** apresentar os pontos de interesse de um roteiro em um mapa.
-
-**Origem:** P-001.
-
-**Critérios de aceitação propostos:**
-
-- Os pontos de interesse que possuem localização válida são representados no mapa.
-- O usuário consegue identificar a correspondência entre o ponto exibido e o item do roteiro.
-
-**A definir:** origem das localizações, provedor de mapas e tratamento de locais sem coordenadas. Cálculo de trajetos e navegação não foram especificados.
-
-### RF-004 — Gerar sugestões personalizadas
-
-**Descrição:** gerar sugestões de roteiros considerando destino, duração da estadia e preferências informadas pelo usuário.
-
-**Origem:** P-002.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue informar destino, duração e preferências para solicitar uma sugestão.
-- O sistema apresenta uma sugestão considerando esses três elementos.
-- A sugestão pode ser consultada antes de ser adotada como roteiro.
-
-**A definir:** categorias de preferência, fontes de dados, método de geração, critérios objetivos de adequação e tratamento da ausência de resultados.
-
-### RF-005 — Editar e personalizar sugestões
-
-**Descrição:** permitir adaptar uma sugestão de roteiro antes de utilizá-la.
-
-**Origem:** P-002.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue modificar as atividades e sua distribuição entre os dias na sugestão recebida.
-- Ao adotar a sugestão, o roteiro resultante preserva as alterações realizadas.
-
-**A definir:** quais outros elementos podem ser editados e como a sugestão é convertida em roteiro salvo.
-
-### RF-006 — Publicar roteiros
-
-**Descrição:** permitir que um usuário disponibilize um roteiro para consulta por outros usuários.
-
-**Origem:** P-003.
-
-**Critérios de aceitação propostos:**
-
-- O usuário autorizado consegue publicar um roteiro.
-- O roteiro publicado pode ser consultado pelo público permitido pelas regras de visibilidade.
-
-**A definir:** visibilidade, requisitos para publicação, retirada de publicação e efeito de edições posteriores.
-
-### RF-007 — Compartilhar roteiros
-
-**Descrição:** permitir compartilhar um roteiro com outras pessoas.
-
-**Origem:** P-001 e P-003.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue acionar uma forma de compartilhamento disponibilizada pela plataforma.
-- O destinatário consegue acessar o roteiro quando atende às condições de acesso definidas.
-
-**A definir:** canais de compartilhamento, uso de links e necessidade de conta para o destinatário.
-
-### RF-008 — Consultar roteiros de outros viajantes
-
-**Descrição:** permitir consultar itinerários disponibilizados por outros usuários para encontrar referências de viagem.
-
-**Origem:** P-003.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue acessar os roteiros disponibilizados para seu público.
-- A consulta apresenta as atividades e sua organização por dia.
-
-**A definir:** pesquisa, filtros, recomendações e eventual cópia de roteiros para personalização.
-
-### RF-009 — Avaliar roteiros
-
-**Descrição:** permitir registrar e consultar avaliações de roteiros.
-
-**Origem:** P-003.
-
-**Critérios de aceitação propostos:**
-
-- Um usuário que atende às regras de participação consegue registrar uma avaliação associada a um roteiro.
-- As avaliações podem ser consultadas conforme as regras de exibição definidas.
-
-**A definir:** escala, avaliação textual, elegibilidade, quantidade de avaliações por usuário, edição e exclusão.
-
-### RF-010 — Interagir com roteiros
-
-**Descrição:** disponibilizar formas de interação com roteiros para apoiar o compartilhamento de experiências.
-
-**Origem:** P-003.
-
-**Critérios de aceitação:** pendentes de detalhamento. O texto de origem não determina se a interação ocorrerá por comentários, reações ou outro mecanismo; nenhum deles deve ser assumido como obrigatório.
-
-### RF-011 — Salvar roteiros favoritos
-
-**Descrição:** permitir salvar roteiros como favoritos para consulta posterior.
-
-**Origem:** P-003.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue marcar um roteiro acessível como favorito.
-- O usuário consegue encontrar posteriormente os roteiros que salvou como favoritos.
-
-**A definir:** remoção de favoritos e comportamento quando um roteiro é excluído ou deixa de estar acessível.
-
-### RF-012 — Consultar roteiros mais bem avaliados
-
-**Descrição:** disponibilizar uma consulta que destaque os roteiros mais bem avaliados.
-
-**Origem:** P-003.
-
-**Critérios de aceitação propostos:**
-
-- O usuário consegue consultar uma seleção ou ordenação de roteiros baseada nas avaliações.
-- O resultado segue o critério de classificação aprovado pela equipe.
-
-**A definir:** cálculo da classificação, quantidade mínima de avaliações, desempate e tratamento de roteiros sem avaliações.
-
-## 8. Regras de negócio identificadas
-
-| Identificador | Regra derivada do material de origem | Requisitos relacionados |
+| Termo | Definição | Representação no backend |
 | --- | --- | --- |
-| RN-001 | A geração de sugestões deve considerar destino, duração da estadia e preferências informadas pelo usuário. | RF-004 |
-| RN-002 | As sugestões devem permitir edição e personalização antes de sua utilização. | RF-005 |
-| RN-003 | O roteiro deve permitir a organização das atividades por dia. | RF-002 |
-| RN-004 | A consulta aos roteiros mais bem avaliados deve utilizar as avaliações como base para a classificação. A fórmula ainda será definida. | RF-009, RF-012 |
+| Viagem | Planejamento privado de um usuário, com título, destino e período (datas de início e término). A duração em dias inclui as duas datas. | Tabela `trips` (`name`, `origin`, `start_date`, `end_date`, `destination_place_id` opcional). |
+| Itinerário / parada | Trecho da viagem em um destino (ex.: "Lisboa"), com período próprio dentro da viagem. | Tabela `itineraries`, ligada opcionalmente a um local de `places`. CRUD em `/trips/{id}/itineraries`. |
+| Dia | Data da viagem. Cada dia possui um roteiro, criado vazio com a viagem. | Tabela `itinerary_days` (um registro por data de um itinerário). Sem API. |
+| Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). Sem API. |
+| Atividade | Item do roteiro: um local do catálogo ou uma atividade manual (nome e, opcionalmente, localização), com horário, duração e observações. | Tabela `activities` (`starts_at` e `duration_minutes` obrigatórios, término calculado, `description` = observações, coordenadas, `place_id` opcional). Sem API. |
+| Local | Ponto de interesse (atração, museu, restaurante etc.) ou cidade, com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
+| Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | Não implementado. |
+| Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). Sem API. |
+| Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. Sem API. |
+| Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. Sem API. |
+| Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Não implementado. |
+| Roteiro manual | Roteiro montado pelo usuário, que define o horário e a ordem de cada atração. | Não implementado. |
+| Turno | Agrupamento visual por horário: Manhã, Tarde, Noite e Madrugada. | Responsabilidade do frontend. |
+| Preferências de viagem | Interesses opcionais da viagem: praias, trilhas, restaurantes, cafés, museus, pontos turísticos e vinícolas. | Tabela de referência `interests` e junção `trip_interests`. Sem API. |
 
-Regras de autorização, privacidade, moderação e limites de uso ainda não foram fornecidas e precisam ser detalhadas antes da implementação das operações correspondentes.
+## 7. Quadro-resumo
 
-## 9. Objetivos de qualidade e restrições técnicas
+Situação no backend: **Implementado** (comportamento principal atendido), **Parcial** (atendido em parte; ver lacunas), **Não implementado** (sem rota; pode haver tabela ou infraestrutura preparada).
 
-O texto de origem estabelece objetivos de simplicidade, personalização e praticidade. Não fornece metas mensuráveis de desempenho, disponibilidade, acessibilidade ou segurança.
+| Código | Nome | Prioridade | Situação no backend |
+| --- | --- | --- | --- |
+| RF-01 | Cadastrar usuário | Essencial | Parcial |
+| RF-02 | Autenticar usuário e encerrar sessão | Essencial | Parcial |
+| RF-03 | Visualizar e editar perfil do usuário | Importante | Implementado |
+| RF-04 | Cadastrar e consultar viagens | Essencial | Parcial |
+| RF-05 | Editar ou excluir viagem | Essencial | Implementado |
+| RF-06 | Consultar detalhes de locais e atividades | Essencial | Parcial |
+| RF-07 | Visualizar Feed Explorar | Essencial | Não implementado |
+| RF-08 | Adicionar atração ao carrinho | Essencial | Não implementado |
+| RF-09 | Gerenciar itens não alocados | Essencial | Não implementado |
+| RF-10 | Definir restrições de horário | Importante | Não implementado |
+| RF-11 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Não implementado |
+| RF-12 | Gerar roteiro manualmente | Essencial | Não implementado |
+| RF-13 | Gerenciar e salvar atividades do roteiro | Essencial | Não implementado |
+| RF-14 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Não implementado |
+| RF-15 | Visualizar roteiro no mapa | Essencial | Não implementado |
+| RF-16 | Definir preferências de viagem | Desejável | Não implementado |
 
-| Objetivo declarado | Detalhamento necessário |
-| --- | --- |
-| Experiência simples e prática | Definir tarefas de referência e critérios de avaliação de usabilidade. |
-| Personalização | Definir preferências suportadas e como avaliar a adequação das sugestões. |
-| Planejamento acessível | Esclarecer o significado de acessível no produto e definir requisitos correspondentes, inclusive de acessibilidade digital se aplicável. |
+A migration `V2` já criou o armazenamento de RF-01 (aceite de termos), RF-04 (destino), RF-06/RF-07 (detalhes e horários de locais, interesses) e RF-08–RF-13 e RF-16 (carrinho, restrições, janela diária, duração e estimativas das atividades, preferências). A situação acima mede **rotas**: com tabela pronta e sem API, o RF continua "Não implementado". Detalhes em [database.md](database.md).
 
-Não há tecnologias, arquitetura, provedores externos ou uso obrigatório de inteligência artificial estabelecidos pelo material fornecido. A geração de sugestões, por si só, não determina a tecnologia que deve ser utilizada.
+## 8. Requisitos funcionais
 
-## 10. Questões em aberto
+Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os códigos `RNF/...` remetem ao documento de requisitos da equipe (seção 11).
 
-| ID | Questão |
-| --- | --- |
-| Q-001 | Quais requisitos compõem a primeira versão do produto? |
-| Q-002 | Quais ações exigem autenticação e quais são as permissões de autores, visitantes e demais usuários? |
-| Q-003 | Quais dados são obrigatórios em roteiros, atividades e pontos de interesse? |
-| Q-004 | Como funcionam a publicação, a visibilidade e o compartilhamento de roteiros? |
-| Q-005 | Quais preferências podem ser informadas e quais fontes alimentam a geração de sugestões? |
-| Q-006 | Como serão avaliadas a adequação, a qualidade e a viabilidade das sugestões? |
-| Q-007 | O orçamento será um parâmetro de personalização? Ele aparece na motivação, mas não foi definido como entrada da geração. |
-| Q-008 | Quais são as regras de avaliação e o cálculo dos roteiros mais bem avaliados? |
-| Q-009 | O que significa interagir com roteiros e como ocorrerá a conexão entre usuários de interesses semelhantes? |
-| Q-010 | Reutilizar um roteiro significa apenas consultá-lo como referência ou também copiá-lo para edição? |
-| Q-011 | Qual serviço de mapas será usado e haverá cálculo de trajetos? |
-| Q-012 | Como tratar exclusão de roteiros e atividades, alterações em publicações e favoritos indisponíveis? |
-| Q-013 | Quais metas de desempenho, segurança, privacidade, disponibilidade e acessibilidade serão adotadas? |
+### RF-01 — Cadastrar usuário
 
-## 11. Referências funcionais e origem das informações
+**Para que serve:** criar a conta do viajante no TripShare, ligada à identidade do Firebase.
 
-**REF-001 — Descrição do projeto fornecida pela equipe:** texto de apresentação do TripShare e três quadros de problema, público afetado, impacto e solução. É a fonte desta especificação inicial.
+- **Descrição:** cadastro por dois métodos, ambos gerenciados pelo Firebase Authentication: conta Google ou e-mail e senha. Em ambos são solicitados apenas os dados mínimos: nome de exibição e nome de usuário (único). O e-mail identifica uma única conta, independentemente do método.
+- **Atores:** Visitante. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-02, RNF/SEG-04, RNF/SEG-06, RNF/PER-01, RNF/LEG-01, RNF/LEG-04, RNF/LEG-06, RNF/LEG-07, RNF/LEG-12, RNF/LEG-15.
+- **Pré-condições:** formulário de cadastro acessível; usuário ainda não autenticado.
+- **Pós-condições:** conta criada, vinculada ao identificador do Firebase e disponível para autenticação; aceite dos termos registrado com data e versão; a senha, quando houver, é armazenada apenas pelo Firebase e nunca exibida.
+- **Fluxo principal:**
+  1. O visitante escolhe "Continuar com Google" ou "Cadastrar com e-mail e senha".
+  2. No Google, autentica-se no provedor; no e-mail e senha, informa e-mail, senha e confirmação, e o Firebase cria a credencial.
+  3. O sistema solicita nome de exibição, nome de usuário e o aceite dos Termos de Uso e da Política de Privacidade.
+  4. O sistema valida os dados, registra a conta e apresenta a confirmação.
+- **Fluxos alternativos:**
+  1. Passo 2 ou 4, dados inválidos (e-mail mal formatado, senha fraca, confirmação diferente, campo vazio ou acima do limite): informar os campos a corrigir, sem criar a conta.
+  2. Passo 2, e-mail já cadastrado por qualquer método: informar que a conta existe e orientar o acesso pelo método original (RF-02), sem duplicar.
+  3. Passo 4, nome de usuário em uso ou termos não aceitos: solicitar outro nome ou o aceite, sem criar a conta.
 
-O conteúdo enviado sob o título de referências funcionais repete a descrição e os quadros anteriores. Por isso, foi consolidado como uma única fonte, sem duplicação dos requisitos.
+> **Situação no backend — Parcial**
+> - Rota: [`POST /auth/register`](api/auth/register.md). O frontend cria a credencial no Firebase (passos 1–2) e envia o ID token. O backend cria `auth` (UID Firebase) e `users` com `username`, `name`, e-mail **lido do token**, mais `phone`, `bio` e `hometown` opcionais.
+> - Atendido: unicidade de UID, e-mail e username (sem diferenciar maiúsculas) → `409`; validação de tamanho dos campos → `400`; senha nunca chega ao backend.
+> - Lacuna: **o cadastro ainda não recebe nem grava o aceite dos termos**. A tabela `terms_acceptances` (documento, versão e data, uma linha por versão aceita) já existe desde a V2.
+> - Divergência: o cadastro aceita `phone`, `bio` e `hometown`, além dos dados mínimos do RF.
 
-Não foram fornecidos links para protótipos, documentos externos ou sistemas de referência. As menções a redes sociais, aplicativos de mapas, sites de avaliação e agências descrevem o contexto do problema; não estabelecem integrações obrigatórias.
+### RF-02 — Autenticar usuário e encerrar sessão
 
-Ao adicionar uma nova referência, registre seu link ou caminho, o que ela define e se representa um requisito aprovado, uma proposta ou apenas uma inspiração.
+**Para que serve:** permitir que o usuário entre e saia da conta e garantir que as funcionalidades de criação e interação exijam sessão válida.
 
-## 12. Manutenção da especificação
+- **Descrição:** entrar com conta Google ou com e-mail e senha, ambos pelo Firebase Authentication; recuperar a senha de contas criadas com e-mail; encerrar a sessão atual.
+- **Atores:** Visitante e usuário autenticado. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-02, RNF/SEG-04, RNF/SEG-06, RNF/PER-01, RNF/LEG-01, RNF/LEG-07, RNF/LEG-10, RNF/LEG-15.
+- **Pré-condições:** conta cadastrada para entrar (RF-01); sessão ativa para sair.
+- **Pós-condições:** sessão iniciada após autenticação ou invalidada após o encerramento; e-mail de redefinição enviado quando solicitado.
+- **Fluxo principal:**
+  1. O visitante escolhe "Entrar com Google" ou informa e-mail e senha.
+  2. O Firebase autentica as credenciais e o sistema verifica o cadastro da conta.
+  3. O sistema inicia a sessão e apresenta a área do usuário.
+  4. Ao selecionar Sair, a sessão atual é invalidada.
+- **Fluxos alternativos:**
+  1. Passo 2, e-mail ou senha incorretos: mensagem genérica de falha, sem indicar qual dado está errado.
+  2. Passo 1 ou 2, login Google cancelado ou falha de comunicação: não iniciar sessão e permitir nova tentativa. Sessão expirada exige nova autenticação para ações protegidas.
+  3. Passo 2, usuário autenticado no Firebase sem cadastro concluído no TripShare: redirecionar para a conclusão do cadastro (RF-01, passo 3).
+  4. Passo 1, "Esqueci minha senha": o Firebase envia o link de redefinição, com a mesma mensagem de confirmação para e-mail cadastrado ou não. Contas só Google redefinem o acesso pelo Google.
 
-- Preserve os identificadores existentes ao atualizar o texto dos requisitos.
-- Registre novas decisões e resolva explicitamente as questões em aberto relacionadas.
-- Atualize esta especificação quando uma mudança aprovada alterar o comportamento esperado.
-- Relacione tarefas e testes aos requisitos correspondentes para facilitar a rastreabilidade.
-- Mantenha o acompanhamento de implementação nas tarefas do projeto; use este documento para descrever o produto esperado.
+> **Situação no backend — Parcial (o restante é responsabilidade do Firebase e do frontend)**
+> - Rota: [`POST /auth/login`](api/auth/login.md). Verifica o token, confere o UID e devolve o perfil. Perfil inexistente → `404` (sinal para o fluxo alternativo 3); conta suspensa → `403`.
+> - Sessão: o backend é **stateless**. Todas as rotas exigem `Authorization: Bearer <ID token>` em cada requisição ([autenticação](auth.md)). Token expirado → `401`.
+> - Fora do backend: verificação de senha, mensagem genérica, redefinição de senha e logout (descartar o token no cliente / `signOut` do Firebase). Não há rota de logout nem revogação de token no backend.
+
+### RF-03 — Visualizar e editar perfil do usuário
+
+**Para que serve:** permitir que o usuário mantenha seus dados de exibição sem expor o e-mail a terceiros.
+
+- **Descrição:** visualizar o perfil e alterar nome de exibição, biografia e cidade de origem. O e-mail não aparece publicamente.
+- **Atores:** Usuário autenticado. **Prioridade:** Importante.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-04, RNF/PER-01, RNF/LEG-01, RNF/LEG-05, RNF/LEG-06, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** usuário autenticado para editar o próprio perfil; perfil existente para consulta.
+- **Pós-condições:** perfil atualizado; somente informações públicas exibidas a terceiros.
+- **Fluxo principal:**
+  1. O usuário abre a página de perfil e visualiza seus dados.
+  2. O proprietário seleciona Editar e altera nome de exibição, biografia ou cidade de origem.
+  3. O sistema valida e salva.
+  4. O perfil é atualizado sem expor e-mail ou dados sensíveis.
+- **Fluxos alternativos:**
+  1. Passo 3, nome vazio ou campo acima do limite: rejeitar e indicar a correção.
+  2. Passo 2, tentativa de editar perfil alheio: negar.
+
+> **Situação no backend — Implementado**
+> - Rotas: [`PATCH /users/me`](api/users/update-my-profile.md) (edita apenas o perfil do UID do token, então não há como editar perfil alheio) e [`GET /users/{id}`](api/users/get-public-profile.md) (devolve só `username`, `name`, `bio` e `hometown`, sem e-mail).
+> - Limites: `name` não pode ficar em branco (≤120), `bio` ≤500, `hometown` ≤120.
+> - Divergências: também edita `phone` (não previsto no RF). Não há `GET /users/me`: o perfil próprio completo é obtido pela resposta de `POST /auth/login` ou de `PATCH /users/me`.
+
+### RF-04 — Cadastrar e consultar viagens
+
+**Para que serve:** criar a viagem que serve de base para todo o planejamento (feed, carrinho e roteiros) e listar as viagens do usuário.
+
+- **Descrição:** cadastrar uma viagem privada com título, destino e datas de início e término, calcular sua duração em dias e consultar as viagens da própria conta. A edição e a exclusão seguem o RF-05; as preferências opcionais, o RF-16.
+- **Atores:** Usuário autenticado. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-04, RNF/PER-01, RNF/LEG-01, RNF/LEG-05, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** usuário autenticado; destino e período informados.
+- **Pós-condições:** viagem privada registrada e vinculada ao usuário, pronta para receber roteiros.
+- **Fluxo principal:**
+  1. O usuário acessa Minhas viagens e seleciona Nova viagem.
+  2. Informa título, destino e datas de início e término.
+  3. O sistema identifica o destino e calcula os dias, incluindo as datas inicial e final.
+  4. O sistema valida, registra a viagem e a apresenta na lista pessoal.
+- **Fluxos alternativos:**
+  1. Passo 3, destino ambíguo: apresentar opções de cidade, região e país.
+  2. Passo 4, término anterior ao início ou destino não identificado: solicitar correção, sem salvar.
+
+> **Situação no backend — Parcial**
+> - Rotas: [`POST /trips`](api/trips/create-trip.md) recebe `name`, `origin` (opcional), `startDate` e `endDate`, calcula `durationDays` (inclusivo) e recusa término anterior ao início (`400`); o dono é o usuário do token. [`GET /trips`](api/trips/list-trips.md) lista, paginadas, as viagens do usuário, e [`GET /trips/{id}`](api/trips/get-trip.md) consulta uma delas.
+> - Paradas (destinos): [`/trips/{id}/itineraries`](api/README.md) cria, lista, consulta, edita e exclui itinerários manuais, com local opcional do catálogo e período dentro da viagem.
+> - Lacunas: o destino fixo **opcional** já existe no banco (`trips.destination_place_id`, V2), mas a API ainda não o recebe; não há identificação nem desambiguação de destino (fluxo alternativo 1).
+> - Divergência: a viagem tem `origin` (cidade de partida), que não aparece no RF. A criação grava só `trips`: nenhum dia ou roteiro é criado (ver RF-12).
+
+### RF-05 — Editar ou excluir viagem
+
+**Para que serve:** permitir que o proprietário corrija a viagem ou a apague com segurança, sabendo o que será perdido.
+
+- **Descrição:** o proprietário edita a viagem ou a exclui após confirmação. A exclusão remove os roteiros e os itens de carrinho vinculados, e a confirmação informa esse efeito.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-04, RNF/PER-01, RNF/LEG-01, RNF/LEG-02, RNF/LEG-05, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** viagem existente e pertencente ao usuário.
+- **Pós-condições:** viagem atualizada ou excluída; na exclusão, roteiros e itens do carrinho deixam de existir. Viagens de outras contas continuam inacessíveis.
+- **Fluxo principal:**
+  1. O usuário abre uma viagem e escolhe Editar ou Excluir.
+  2. Na edição, altera os dados e solicita salvar.
+  3. O sistema valida o período e informa conflitos com dias já planejados antes de concluir.
+  4. Na exclusão, informa os roteiros afetados e remove somente após confirmação.
+- **Fluxos alternativos:**
+  1. Passo 3, redução do período com atividades fora do intervalo: exigir realocação ou remoção antes de salvar.
+  2. Passo 1, usuário não proprietário: negar. Passo 4, cancelamento: preservar a viagem e seus roteiros.
+
+> **Situação no backend — Implementado**
+> - Rotas: [`PATCH /trips/{id}`](api/trips/update-trip.md), [`GET /trips/{id}/delete-preview`](api/trips/preview-trip-deletion.md) e [`DELETE /trips/{id}?confirm=true`](api/trips/delete-trip.md). As paradas são editadas e excluídas (com `confirm=true`) por [`PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}`](api/README.md).
+> - Atendido: viagem de outro dono → `403`; redução de período que deixaria itinerários de fora → `409` com a lista `conflicts`, sem alterar nada (também garantido por trigger); a prévia lista itinerários com a contagem de dias e atividades; exclusão sem confirmação → `400`; a exclusão remove em cascata itinerários, dias e atividades.
+> - Recorte aprovado pela equipe (entrega `complete-trip-itinerary-management`, em `openspec/changes/`): gerenciamento manual de viagens e itinerários. Dias e atividades ficam para a próxima entrega, que o planejamento da equipe chama de "RF-02"; no catálogo oficial, eles correspondem a RF-12 e RF-13. As APIs atuais não criam dias nem atividades automaticamente.
+> - Observação: a verificação de conflito é feita por itinerário (paradas), não por atividade. Violações de período detectadas pelos triggers, inclusive em corridas concorrentes, retornam `409`. Desde a V2, a exclusão também remove os itens do carrinho e as preferências (cascata no banco), mas a prévia ainda não lista os itens do carrinho (Q-06).
+
+### RF-06 — Consultar detalhes de locais e atividades
+
+**Para que serve:** dar ao usuário informação suficiente para decidir se adiciona um local ao roteiro, sem inventar dados.
+
+- **Descrição:** ao selecionar um card do Feed Explorar ou um item da viagem, apresentar nome, categoria, descrição e localização. Endereço, coordenadas, horários de funcionamento, duração estimada da visita e custos aparecem quando disponíveis. Dados ausentes são identificados, com a origem das informações.
+- **Atores:** Usuário autenticado; serviço de locais, quando utilizado. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/PER-01, RNF/PER-04, RNF/LEG-03, RNF/LEG-13, RNF/LEG-15, RNF/ECO-01.
+- **Pré-condições:** local selecionado em um card do feed, no mapa ou em um roteiro acessível.
+- **Pós-condições:** detalhes disponíveis exibidos, sem prometer horários, preços ou disponibilidade não confirmados.
+- **Fluxo principal:**
+  1. O usuário seleciona um local em uma área acessível.
+  2. O sistema recupera os dados e identifica informações ausentes.
+  3. O sistema apresenta os detalhes e a localização em mapa, quando disponível.
+  4. O usuário pode voltar à lista ou adicionar o local ao carrinho (RF-08).
+- **Fluxos alternativos:**
+  1. Passo 2, local removido do catálogo: informar indisponibilidade. Atividades já salvas conservam nome e observações, sinalizando dados não verificados.
+  2. Passo 3, sem descrição, coordenadas, horários ou custos: indicar "Não informado". Falha no mapa mantém os detalhes textuais.
+
+> **Situação no backend — Parcial**
+> - Rota: [`GET /trips/{id}/places`](api/trips/list-trip-places.md) lista, paginados, os locais do catálogo `places` usados pelos itinerários e atividades de uma viagem do proprietário (nome, descrição, endereço, região, país, coordenadas; campos ausentes vêm `null`).
+> - Infraestrutura sem rota: `ExternalPlaceClient` consulta o Foursquare Places (`places/{id}` e `places/search`) com cache em memória. Nenhum controller o usa ainda.
+> - Banco (V2): `places` ganhou categoria, interesse, bairro, foto, duração estimada e nível de preço (nulo = "Não informado"); `place_opening_hours` guarda os horários por dia da semana.
+> - Lacunas: não há rota de detalhe de um local, e `GET /trips/{id}/places` ainda não devolve esses campos, os horários nem a origem do dado (`source`, `external_id`, `source_url`). Excluir um local preserva nome e coordenadas das atividades (`place_id` passa a `NULL`).
+
+### RF-07 — Visualizar Feed Explorar
+
+**Para que serve:** ser a vitrine de descoberta do destino, de onde o usuário tira as atrações para o carrinho.
+
+- **Descrição:** para o destino da viagem, apresentar um feed de cards de locais e atividades (atrações, museus e refeições) com foto, categoria, bairro e horário de funcionamento, filtrável por categoria e, quando houver, pelos interesses salvos na viagem (RF-16). Cada card permite consultar detalhes (RF-06) ou adicionar ao carrinho (RF-08).
+- **Atores:** Usuário autenticado; serviço de locais, quando utilizado. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/PER-01, RNF/PER-04, RNF/LEG-03, RNF/LEG-13, RNF/LEG-15.
+- **Pré-condições:** viagem cadastrada e selecionada; catálogo do destino acessível; preferências opcionais (RF-16).
+- **Pós-condições:** cards do destino exibidos, indicando os locais já adicionados.
+- **Fluxo principal:**
+  1. O usuário acessa Explorar com uma viagem selecionada.
+  2. O sistema consulta o catálogo do destino e aplica o filtro de categoria e os interesses da viagem, quando houver.
+  3. Exibe os cards com foto, categoria, bairro e horário, indicando os já adicionados.
+  4. O usuário consulta detalhes (RF-06) ou adiciona ao carrinho (RF-08).
+- **Fluxos alternativos:**
+  1. Passo 1, sem viagem selecionada: solicitar criar ou escolher uma (RF-04). Passo 3, nenhum local compatível com o filtro: oferecer limpar o filtro.
+  2. Passo 2, fonte externa indisponível: usar dados disponíveis ou informar a falha; não inventar locais, horários ou preços.
+
+> **Situação no backend — Não implementado**
+> - Não há rota de feed. `ExternalPlaceClient.searchPlaces` (Foursquare, com cache) é a base prevista para a consulta. Fonte indisponível já é mapeada para `503 External place source unavailable` pelo `ApiExceptionHandler`.
+> - Banco pronto para o filtro: `places.category`, `places.interest_code` e `trip_interests` (RF-16). Para marcar os locais já adicionados, o feed consulta `cart_items` e `activities` da viagem. O destino vem de `trips.destination_place_id` ou das paradas.
+
+### RF-08 — Adicionar atração ao carrinho
+
+**Para que serve:** guardar as atrações escolhidas, com ou sem dia e horário, antes de montar o roteiro.
+
+- **Descrição:** adicionar um local ao carrinho da viagem, informando opcionalmente o dia e o horário de início e confirmando a duração estimada (sugerida pelo catálogo). Sem dia, o item vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, direto para o roteiro do dia.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/PER-01, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** viagem própria; local exibido no Feed Explorar ou na tela de detalhes.
+- **Pós-condições:** item registrado no carrinho (global ou do dia) ou no roteiro do dia, com o contador atualizado e o local marcado como adicionado.
+- **Fluxo principal:**
+  1. O usuário seleciona adicionar em um local.
+  2. Escolhe um dia ou "Qualquer dia", informa o horário (opcional) e confirma a duração.
+  3. O sistema valida o dia e a duração.
+  4. Registra o item e atualiza o contador.
+- **Fluxos alternativos:**
+  1. Passo 3, duração inválida ou dia fora da viagem: solicitar correção, sem adicionar.
+  2. Passo 4, local já adicionado à viagem: sinalizar e não duplicar sem confirmação.
+
+> **Situação no backend — Não implementado (tabela pronta).** Não há rota. A tabela `cart_items` (V2) guarda o item com nome, local, duração confirmada (1–1440 min) e dia opcional (sem dia = carrinho global). Item com dia **e** horário vai direto para `activities`. Não há unicidade por local, já que o RF permite duplicar após confirmação.
+
+### RF-09 — Gerenciar itens não alocados
+
+**Para que serve:** organizar o que foi escolhido mas ainda não tem lugar no roteiro.
+
+- **Descrição:** exibir os itens não alocados em duas listas: a global da viagem (sem dia preferido) e a de cada dia (com dia, sem horário), mostrando duração, restrições e um contador no cabeçalho. Permitir atribuir um item global a um dia, editar duração e restrição (RF-10) e remover.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/PER-01, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** viagem própria com ao menos um item no carrinho.
+- **Pós-condições:** listas e contador atualizados; itens com dia disponíveis para a geração inteligente (RF-11) ou a alocação manual (RF-12, RF-13).
+- **Fluxo principal:**
+  1. O usuário abre a viagem e acessa os itens não alocados.
+  2. O sistema exibe os itens globais, os de cada dia e o contador total.
+  3. O usuário atribui um item global a um dia, edita a duração ou remove.
+  4. O sistema atualiza as listas e o contador.
+- **Fluxos alternativos:**
+  1. Passo 2, carrinho vazio: informar e orientar o acesso ao Feed Explorar (RF-07).
+  2. Passo 3, duração inválida: rejeitar e manter o valor anterior.
+
+> **Situação no backend — Não implementado (tabela pronta).** As duas listas e o contador são consultas sobre `cart_items` (`itinerary_day_id` nulo ou preenchido), indexadas por `idx_cart_items_trip`. O banco garante que o dia pertence à viagem e devolve o item ao carrinho global se o dia for removido. Ao criar a rota, mapeie no `ApiExceptionHandler` a mensagem do trigger `Cart item day must belong to the same trip` (hoje ela cairia no `500` genérico).
+
+### RF-10 — Definir restrições de horário
+
+**Para que serve:** registrar limites reais de visita (horário fixo, janela) para que o roteiro gerado seja viável.
+
+- **Descrição:** definir, para cada item do carrinho, uma restrição de horário (livre, início fixo ou janela entre dois horários) além do dia preferencial. As restrições são respeitadas na geração inteligente (RF-11) e auxiliam a montagem e a validação manual (RF-12, RF-13).
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Importante.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/PER-01, RNF/LEG-13, RNF/LEG-15.
+- **Pré-condições:** item existente no carrinho; horário válido.
+- **Pós-condições:** restrição salva no item; item sem restrição permanece livre.
+- **Fluxo principal:**
+  1. O usuário abre um item do carrinho.
+  2. Escolhe o tipo de restrição e informa o horário de início ou os limites da janela.
+  3. O sistema valida os horários e a compatibilidade com a duração.
+  4. Salva a restrição e a indica no item.
+- **Fluxos alternativos:**
+  1. Passo 3, janela menor que a duração ou horário inválido: solicitar correção, sem salvar.
+  2. Passo 3, horário fora do funcionamento conhecido do local: avisar e permitir manter.
+
+> **Situação no backend — Não implementado (colunas prontas).** `time_constraint` (`FREE`, `FIXED_START`, `WINDOW`), `constraint_start` e `constraint_end` existem em `cart_items` e `activities`. Um CHECK rejeita combinações inválidas e janela menor que a duração (fluxo alternativo 1). O aviso de horário fora do funcionamento (fluxo alternativo 2) pode usar `place_opening_hours`.
+
+### RF-11 — Gerar roteiro inteligente (viagem ou dia)
+
+**Para que serve:** montar automaticamente um roteiro viável a partir do carrinho, poupando o trabalho de ordenar e encaixar horários.
+
+- **Descrição:** gerar o roteiro de um dia, ou distribuir os itens do carrinho global entre os dias e gerar o roteiro de cada um, ordenando por proximidade e respeitando as restrições (RF-10) e os horários de saída e retorno. Visitas e deslocamentos que excedam o retorno são sinalizados, sem sobrepor atividades; estimativas ausentes exigem revisão.
+- **Atores:** Usuário autenticado proprietário; serviços de locais e rotas, quando utilizados. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-03, RNF/PER-01, RNF/PER-03, RNF/PER-04, RNF/LEG-13, RNF/LEG-14, RNF/LEG-15, RNF/ECO-01.
+- **Pré-condições:** viagem própria com itens no carrinho (global ou do dia); horários de saída e retorno de cada dia (padrão ou definidos no RF-13).
+- **Pós-condições:** roteiros gerados e salvos como rascunho privado, com sequência, horários e durações; violações de restrição e estimativas pendentes identificadas.
+- **Fluxo principal:**
+  1. O usuário solicita Distribuir toda a viagem ou Gerar roteiro do dia e confirma os horários de saída e retorno; se houver roteiro a substituir, confirma a substituição.
+  2. Na distribuição, o sistema agrupa os itens globais por proximidade e os atribui aos dias com menos itens.
+  3. Em cada dia, ordena as atividades respeitando as restrições e estima deslocamentos e horários.
+  4. Salva os roteiros e apresenta os totais diários e os alertas.
+- **Fluxos alternativos:**
+  1. Passo 3, restrições incompatíveis ou tempo insuficiente: gerar mantendo a atividade e sinalizando o alerta, sem excluir itens nem exceder silenciosamente o retorno.
+  2. Passo 3, deslocamento ou duração desconhecidos: marcar a estimativa como pendente e não afirmar que o dia foi validado. Falha que impeça a geração preserva o roteiro anterior.
+
+> **Situação no backend — Não implementado.** Não há algoritmo nem integração de rotas. O banco já guarda a saída e o retorno de cada dia (`itinerary_days.departure_time`/`return_time`), o deslocamento estimado (`activities.travel_minutes`) e a pendência de estimativa (`activities.estimate_pending`). Não há estado de rascunho: a geração em transação preserva o roteiro anterior em caso de falha.
+
+### RF-12 — Gerar roteiro manualmente
+
+**Para que serve:** permitir que o usuário monte o dia do seu jeito, sem geração automática.
+
+- **Descrição:** montar o roteiro de um dia definindo manualmente o horário de início e a ordem de cada atração. Cada dia da viagem tem um roteiro, criado vazio junto com a viagem, com saída às 08:00 e retorno às 20:00, alteráveis pelo RF-13. As atividades são incluídas e organizadas pelo RF-13.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/PER-01, RNF/PER-03, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** viagem com ao menos um dia; usuário com permissão de edição.
+- **Pós-condições:** roteiro do dia com horários definidos manualmente, salvo como privado e disponível para gerenciamento e visualização (RF-13, RF-14, RF-15).
+- **Fluxo principal:**
+  1. O usuário abre um dia da viagem e escolhe montar manualmente.
+  2. Seleciona as atrações e informa o horário de início de cada uma.
+  3. O sistema valida os horários, calcula o término pela duração e indica sobreposições.
+  4. Salva e apresenta o roteiro; ajustes seguem o RF-13.
+- **Fluxo alternativo:** passo 3, horário inválido ou sobreposição: solicitar correção ou salvar somente após ciência do aviso.
+
+> **Situação no backend — Não implementado**
+> - O banco tem a estrutura: `itinerary_days` (uma linha por data, dentro do período do itinerário, garantido por trigger, com saída e retorno padrão 08:00/20:00) e `activities` (`starts_at` e `duration_minutes` obrigatórios; o término é calculado). **Não há API** para essas tabelas.
+> - Lacunas: o itinerário e os dias **não** são criados automaticamente com a viagem (responsabilidade do serviço); a sobreposição de atividades não é verificada pelo banco (pelo RF, é um aviso).
+
+### RF-13 — Gerenciar e salvar atividades do roteiro
+
+**Para que serve:** ajustar o roteiro depois de gerado ou montado: mover, trocar, remover e salvar.
+
+- **Descrição:** o proprietário adiciona, substitui, edita, remove e reorganiza atividades entre os dias, com horários, duração e observações, inclusive devolvendo atividades aos não alocados (RF-09). Também define os horários de saída e retorno de cada dia, salva explicitamente as alterações e pode limpar o roteiro de um dia após confirmação.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-04, RNF/PER-01, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** roteiro próprio e viagem válida; atividades em dias pertencentes à viagem.
+- **Pós-condições:** roteiro salvo com as alterações confirmadas ou limpo após confirmação; cancelamento preserva a versão salva.
+- **Fluxo principal:**
+  1. O proprietário abre o roteiro de um dia e adiciona locais do catálogo/carrinho ou atividades manuais com nome e, se conhecida, localização.
+  2. Edita horários, durações e observações e os horários de saída e retorno do dia; remove, substitui ou move atividades entre dias, posições e a lista de não alocados (RF-09).
+  3. O sistema valida dias, horários e durações e indica sobreposições ou excesso do intervalo.
+  4. Ao confirmar Salvar, persiste e reapresenta o roteiro. Limpar o dia exige confirmação.
+- **Fluxos alternativos:**
+  1. Passo 3, dia fora da viagem, nome vazio, duração inválida ou saída igual ou posterior ao retorno: impedir o salvamento. Atividade manual sem coordenadas fica com localização pendente.
+  2. Passo 3, sobreposição ou excesso de tempo: salvar somente após ciência do aviso. Passo 4, falha de gravação ou cancelamento preserva a versão salva.
+
+> **Situação no backend — Não implementado.** Mesmas tabelas e lacunas do RF-12. O banco já garante: dia dentro do itinerário, nome não vazio, duração entre 1 e 1440 minutos, coordenadas completas ou ambas nulas, restrição válida e saída antes do retorno. Devolver uma atividade aos não alocados significa movê-la para `cart_items`, mantendo nome, local, descrição, duração e restrição.
+
+### RF-14 — Visualizar roteiro em timeline e alternar modos de visualização
+
+**Para que serve:** mostrar o dia de forma cronológica e legível, alternando entre planejamento, mapa e visão dividida.
+
+- **Descrição:** exibir o roteiro de cada dia em uma linha do tempo, com cards agrupados e coloridos por turno (Manhã, Tarde, Noite e Madrugada), indicando horários e durações. Alternar entre os modos Planejamento (não alocados + timeline), Dividido (timeline + mapa) e Mapa (RF-15).
+- **Atores:** Usuário com acesso ao roteiro. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-02, RNF/PROC-06, RNF/PER-01, RNF/PER-02, RNF/LEG-15.
+- **Pré-condições:** viagem com ao menos um dia e roteiro gerado ou montado.
+- **Pós-condições:** timeline exibida e modo selecionado, mantendo o mesmo dia.
+- **Fluxo principal:**
+  1. O usuário abre um dia da viagem.
+  2. O sistema exibe a timeline ordenada e agrupada por turno, em cores distintas.
+  3. O usuário seleciona Planejamento, Dividido ou Mapa.
+  4. A tela é atualizada mantendo o dia e destacando, nos dois painéis, a atividade selecionada.
+- **Fluxos alternativos:**
+  1. Passo 2, dia sem atividades: informar e orientar a geração inteligente (RF-11) ou a montagem manual (RF-12).
+  2. Passo 3, mapa indisponível: manter a timeline e permitir nova tentativa.
+
+> **Situação no backend — Não implementado.** A apresentação é do frontend. O backend precisará de uma rota que devolva o roteiro do dia ordenado (a consulta de referência está em [database.md](database.md#consultas-de-referência)).
+
+### RF-15 — Visualizar roteiro no mapa
+
+**Para que serve:** mostrar a distribuição geográfica do roteiro e a ordem das visitas.
+
+- **Descrição:** apresentar no mapa os pontos do roteiro, numerados pela ordem de visita e coloridos por turno. No zoom detalhado, pinos numerados e linhas de rota; no zoom afastado, apenas os pinos. Selecionar um ponto exibe seus detalhes.
+- **Atores:** Usuário com acesso ao roteiro; serviço de mapas. **Prioridade:** Essencial.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PER-01, RNF/PER-02, RNF/LEG-03, RNF/LEG-15, RNF/ECO-01.
+- **Pré-condições:** roteiro próprio acessível; atividades com coordenadas.
+- **Pós-condições:** mapa e lista do roteiro apresentados de forma correspondente.
+- **Fluxo principal:**
+  1. O usuário abre a visualização de mapa.
+  2. O sistema apresenta os pontos localizados e a sequência.
+  3. O usuário alterna o zoom ou seleciona um marcador.
+  4. O sistema ajusta pinos e rotas ou destaca a atividade e exibe seus detalhes.
+- **Fluxos alternativos:**
+  1. Passo 2, ponto sem coordenadas: mantê-lo na lista e informar que não foi localizado.
+  2. Passo 2, mapa indisponível: manter a consulta textual e permitir nova tentativa.
+
+> **Situação no backend — Não implementado.** O modelo já permite obter as coordenadas da atividade ou, na falta delas, do local do catálogo (consulta de referência em [database.md](database.md#consultas-de-referência)). Não há rota.
+
+### RF-16 — Definir preferências de viagem
+
+**Para que serve:** personalizar o Feed Explorar segundo os interesses do viajante, sem bloquear quem não quer configurar nada.
+
+- **Descrição:** definir, de forma opcional e por viagem, um ou mais interesses entre praias, trilhas, restaurantes, cafés, museus, pontos turísticos e vinícolas. Com preferências salvas, o Feed Explorar (RF-07) pode ser filtrado por elas; sem preferências, tudo funciona normalmente.
+- **Atores:** Usuário autenticado proprietário. **Prioridade:** Desejável.
+- **RNFs associados:** RNF/PROC-01, RNF/PROC-02, RNF/PROC-06, RNF/PROC-10, RNF/PROC-12, RNF/SEG-01, RNF/SEG-04, RNF/PER-01, RNF/LEG-01, RNF/LEG-05, RNF/LEG-07, RNF/LEG-15.
+- **Pré-condições:** viagem existente do usuário (RF-04); lista de interesses disponível.
+- **Pós-condições:** preferências salvas na viagem, ou viagem sem preferências; roteiros e carrinho preservados.
+- **Fluxo principal:**
+  1. O usuário abre as preferências ao cadastrar a viagem (RF-04) ou depois.
+  2. Seleciona um ou mais interesses.
+  3. O sistema salva e vincula à viagem.
+  4. O Feed Explorar passa a oferecer o filtro pelos interesses (RF-07).
+- **Fluxos alternativos:**
+  1. Passo 2, nenhum interesse ou preferências removidas: salvar sem preferências, sem bloquear o uso.
+  2. Passo 1, viagem de outro usuário: negar.
+
+> **Situação no backend — Não implementado (tabelas prontas).** `interests` é a lista de referência (7 interesses, inserida pela V2), e `trip_interests` liga a viagem aos interesses escolhidos. Nenhuma linha = viagem sem preferências. Excluir a viagem remove suas preferências.
+
+## 9. Matriz de rastreabilidade
+
+| RF | Rotas | Documentação | Testes |
+| --- | --- | --- | --- |
+| RF-01 | `POST /auth/register` | [register](api/auth/register.md) | `AuthApiTest`, `AuthPostgresIT` |
+| RF-02 | `POST /auth/login`; filtro Firebase em todas as rotas | [login](api/auth/login.md), [auth.md](auth.md) | `AuthApiTest`, `AuthPostgresIT`, `FirebaseAuthenticationFilterTest`, `FirebaseSecurityMockMvcTest`, `FirebaseTokenServiceTest`, `FirebaseAuthIntegrationTest` |
+| RF-03 | `PATCH /users/me`, `GET /users/{id}` | [update-my-profile](api/users/update-my-profile.md), [get-public-profile](api/users/get-public-profile.md) | `UserApiTest`, `UserProfileApiTest` |
+| RF-04 | `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
+| RF-05 | `PATCH /trips/{id}`, `GET /trips/{id}/delete-preview`, `DELETE /trips/{id}`, `PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}` | [update-trip](api/trips/update-trip.md), [preview-trip-deletion](api/trips/preview-trip-deletion.md), [delete-trip](api/trips/delete-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT`, `DatabaseMigrationIT` |
+| RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
+| RF-07 – RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` (constraints, triggers e cascatas da V2) |
+
+## 10. Regras de negócio
+
+| ID | Regra | RFs | Situação no backend |
+| --- | --- | --- | --- |
+| RN-01 | Credenciais e senhas ficam apenas no Firebase; o backend nunca as recebe nem armazena. | RF-01, RF-02 | Aplicada |
+| RN-02 | E-mail e nome de usuário são únicos, sem diferenciar maiúsculas e minúsculas. O e-mail vem do token Firebase, não do cliente. | RF-01 | Aplicada |
+| RN-03 | Toda funcionalidade de criação ou interação exige sessão válida. | RF-02 | Aplicada: todas as rotas exigem token |
+| RN-04 | O e-mail nunca aparece no perfil público. | RF-03 | Aplicada |
+| RN-05 | Viagens são privadas: só o proprietário consulta, edita, exclui e planeja. | RF-04, RF-05, RF-08–RF-13, RF-16 | Aplicada nas rotas de viagem existentes |
+| RN-06 | A duração da viagem é inclusiva (`fim − início + 1`), e o término não pode preceder o início. | RF-04 | Aplicada |
+| RN-07 | Mudar o período não pode deixar planejamento de fora; o usuário realoca ou remove antes. | RF-05 | Aplicada para itinerários (`409` + trigger) |
+| RN-08 | A exclusão de viagem exige confirmação e remove roteiros e itens de carrinho vinculados. | RF-05 | Aplicada (cascata até atividades) |
+| RN-09 | Não inventar locais, horários, preços ou disponibilidade; dados ausentes são sinalizados como "Não informado". | RF-06, RF-07, RF-11 | — |
+| RN-10 | Um local não é duplicado na mesma viagem sem confirmação. | RF-08 | — |
+| RN-11 | Item sem dia vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, para o roteiro do dia. | RF-08, RF-09 | Modelada (`cart_items` × `activities`) |
+| RN-12 | A janela de uma restrição não pode ser menor que a duração da visita. | RF-10 | Garantida por CHECK |
+| RN-13 | Cada dia tem horário de saída (padrão 08:00) e de retorno (padrão 20:00); a saída deve ser anterior ao retorno. | RF-11, RF-12, RF-13 | Garantida pelo banco (padrões + CHECK) |
+| RN-14 | A geração inteligente nunca exclui itens nem excede silenciosamente o horário de retorno; falha preserva o roteiro anterior. | RF-11 | — |
+| RN-15 | Sobreposição de atividades só é salva após ciência do aviso. | RF-12, RF-13 | — (o banco não verifica) |
+| RN-16 | Preferências são opcionais e nunca bloqueiam o uso da viagem. | RF-16 | Modelada (`trip_interests` opcional) |
+
+## 11. Requisitos não funcionais
+
+Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PER-*` (desempenho), `RNF/LEG-*` (legais) e `RNF/ECO-*` (econômicos). Suas definições estão no documento de requisitos da equipe e **não foram transcritas para este repositório**. Não presuma o conteúdo de um RNF pelo código. Pergunte à equipe ou acrescente a definição aqui quando ela for necessária.
+
+## 12. Questões em aberto e divergências
+
+| ID | Questão ou divergência | RFs |
+| --- | --- | --- |
+| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04, RF-07 |
+| Q-03 | A tabela `terms_acceptances` existe, mas `POST /auth/register` ainda não recebe nem grava o aceite. Qual versão vigente dos documentos o frontend deve enviar? | RF-01 |
+| Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
+| Q-05 | Os dias e roteiros não são criados com a viagem (o banco já tem saída/retorno por dia). Como criar e manter `itineraries`/`itinerary_days` quando a viagem é criada ou tem o período alterado? | RF-04, RF-05, RF-12, RF-13 |
+| Q-06 | A prévia de exclusão (`GET /trips/{id}/delete-preview`) ainda não informa os itens do carrinho que serão removidos, como pede o RF-05. | RF-05, RF-08 |
+| Q-07 | O conflito de período (RF-05) é verificado por itinerário, não por atividade. Isso basta? | RF-05 |
+| Q-08 | Qual será a fonte do Feed Explorar e do detalhe (Foursquare via `ExternalPlaceClient`?) e como as categorias do provedor serão mapeadas para `interests`? O nível de preço 1–4 basta para "custos"? | RF-06, RF-07 |
+| Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-11) e mapa (RF-15)? | RF-11, RF-15 |
+| Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
+| Q-11 | As definições dos RNFs não estão no repositório. | Todos |
+| Q-12 | O planejamento da equipe (PR #26 e `openspec/changes/complete-trip-itinerary-management`) chama a próxima entrega de dias e atividades de "RF-02", mas no catálogo oficial o RF-02 é autenticação, e dias e atividades são RF-12 e RF-13. Alinhar a numeração usada nas tarefas. | RF-02, RF-12, RF-13 |
+
+## 13. Origem das informações
+
+- **Documento de requisitos da equipe**, seção 4.2.1 "Especificação dos Requisitos", versão final com `RF-01`–`RF-16` (inclui RF-16 e os horários de saída e retorno), após a revisão de requisitos de 17/11 registrada em ata. Os textos dos RFs da seção 8 são uma transcrição fiel e compacta dessa versão.
+- **Descrição original do projeto** (contexto e quadros de problema), mantida nas seções 2 e 3.
+- **Código deste repositório** (branch `development`, dezembro de 2026, incluindo o PR #26 de viagens e itinerários): fonte dos blocos "Situação no backend".
+- A prototipação das telas (Figma e protótipo executável com dados simulados) é referência externa da equipe e não está versionada aqui.
+
+Versões anteriores deste documento usavam os identificadores `RF-001`–`RF-012`, hoje descartados. Não reutilize esses números.
+
+## 14. Manutenção
+
+- Preserve os identificadores `RF-01`–`RF-16`. Um RF novo recebe o próximo número livre.
+- Ao implementar ou alterar uma rota, atualize o bloco **Situação no backend** do RF, o quadro-resumo (seção 7) e a matriz (seção 9) no mesmo PR, junto com `docs/api/` e `openapi.yaml`.
+- Ao resolver uma questão da seção 12, remova-a e registre a decisão no RF ou na regra de negócio correspondente.

@@ -1,6 +1,6 @@
 # Consultar itinerário
 
-`GET /trips/{id}/itineraries/{itineraryId}` · `operationId: getItinerary`
+`GET /trips/{id}/itineraries/{itineraryId}` · `operationId: getItinerary` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Consulta uma parada específica vinculada à viagem autorizada.
 

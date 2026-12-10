@@ -1,6 +1,6 @@
 # Editar viagem
 
-`PATCH /trips/{id}` · `operationId: updateTrip`
+`PATCH /trips/{id}` · `operationId: updateTrip` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
 Atualiza nome, origem ou período da viagem do proprietário. Bloqueia mudanças de período que deixariam itinerários (paradas) da viagem de fora.
 

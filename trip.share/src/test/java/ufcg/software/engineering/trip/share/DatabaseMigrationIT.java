@@ -30,14 +30,20 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class DatabaseMigrationIT {
 
     private static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:16-alpine");
-    private static final int MIGRATIONS = 1;
+    private static final int MIGRATIONS = 2;
     private static final String USER = "10000000-0000-0000-0000-000000000001";
     private static final String TRIP = "40000000-0000-0000-0000-000000000001";
     private static final String CITY = "60000000-0000-0000-0000-000000000001";
     private static final String BEACH = "60000000-0000-0000-0000-000000000002";
     private static final String CITY_FIRST_DAY = "50000000-0000-0000-0000-000000000001";
+    private static final String BEACH_DAY = "50000000-0000-0000-0000-000000000003";
+    private static final String CITY_PLACE = "30000000-0000-0000-0000-000000000001";
     private static final String MUSEUM_PLACE = "30000000-0000-0000-0000-000000000003";
     private static final String MUSEUM_ACTIVITY = "70000000-0000-0000-0000-000000000001";
+    private static final String DAY_CART_ITEM = "80000000-0000-0000-0000-000000000001";
+    private static final List<String> DOMAIN_TABLES = List.of("auth", "users", "terms_acceptances", "interests",
+        "places", "place_opening_hours", "trips", "trip_interests", "itineraries", "itinerary_days", "activities",
+        "cart_items");
     private String schema;
 
     @BeforeAll
@@ -133,9 +139,10 @@ class DatabaseMigrationIT {
     void migrate_emptyDatabase_shouldCreateSchemaWithoutData() throws SQLException {
         assertThat(flyway().migrate().migrationsExecuted).isEqualTo(MIGRATIONS);
         assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"))
-            .isEqualTo(8); // 7 domain tables plus Flyway history.
-        for (var table : List.of("auth", "users", "places", "trips", "itineraries", "itinerary_days", "activities")) {
-            assertThat(count("SELECT count(*) FROM " + table)).isZero();
+            .isEqualTo(DOMAIN_TABLES.size() + 1); // Domain tables plus Flyway history.
+        for (var table : DOMAIN_TABLES) {
+            // interests is reference data inserted by V2; everything else starts empty.
+            assertThat(count("SELECT count(*) FROM " + table)).isEqualTo(table.equals("interests") ? 7 : 0);
         }
         assertThat(flyway().migrate().migrationsExecuted).isZero();
         assertThat(count("SELECT count(*) FROM flyway_schema_history WHERE success")).isEqualTo(MIGRATIONS);
@@ -214,6 +221,10 @@ class DatabaseMigrationIT {
         assertThat(count("SELECT count(*) FROM itineraries")).isEqualTo(2);
         assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
         assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM cart_items")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM trip_interests")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM place_opening_hours")).isEqualTo(6);
+        assertThat(count("SELECT count(*) FROM terms_acceptances")).isEqualTo(2);
         assertThat(value("SELECT name FROM users WHERE id = '" + USER + "'")).isEqualTo("Edited name");
     }
 
@@ -243,10 +254,108 @@ class DatabaseMigrationIT {
         rejectedByCheck("UPDATE itineraries SET name = '' WHERE id = '" + CITY + "'");
         rejectedByCheck("UPDATE places SET latitude = 91, longitude = 0 WHERE id = '" + MUSEUM_PLACE + "'");
         rejectedByCheck("UPDATE places SET country_code = 'br' WHERE id = '" + MUSEUM_PLACE + "'");
-        rejectedByCheck("UPDATE activities SET ends_at = starts_at WHERE id = '" + MUSEUM_ACTIVITY + "'");
+        rejectedByCheck("UPDATE activities SET duration_minutes = 0 WHERE id = '" + MUSEUM_ACTIVITY + "'");
+        rejectedByCheck("UPDATE activities SET travel_minutes = -1 WHERE id = '" + MUSEUM_ACTIVITY + "'");
+        rejected("UPDATE activities SET starts_at = NULL WHERE id = '" + MUSEUM_ACTIVITY + "'");
         rejectedByCheck("UPDATE activities SET latitude = 10 WHERE id = '" + MUSEUM_ACTIVITY + "'");
         rejectedByCheck("UPDATE activities SET latitude = 0, longitude = 181 WHERE id = '" + MUSEUM_ACTIVITY + "'");
-        execute("UPDATE activities SET latitude = -7.23, longitude = -35.88, ends_at = NULL WHERE id = '" + MUSEUM_ACTIVITY + "'");
+        execute("UPDATE activities SET latitude = -7.23, longitude = -35.88 WHERE id = '" + MUSEUM_ACTIVITY + "'");
+    }
+
+    @Test
+    void migrateV2_existingActivities_shouldMoveUnscheduledToCartAndDeriveDuration() throws SQLException {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("1").load().migrate();
+        execute("""
+            INSERT INTO auth(id,uuid) VALUES ('01000000-0000-0000-0000-000000000001','v1-uid');
+            INSERT INTO users(id,auth_id,username,name,email)
+                VALUES ('%1$s','01000000-0000-0000-0000-000000000001','v1','V1 user','v1@example.invalid');
+            INSERT INTO trips(id,user_id,name,start_date,end_date) VALUES ('%2$s','%1$s','V1 trip','2030-01-10','2030-01-12');
+            INSERT INTO itineraries(id,trip_id,name,start_date,end_date) VALUES ('%3$s','%2$s','City','2030-01-10','2030-01-12');
+            INSERT INTO itinerary_days(id,itinerary_id,day) VALUES ('%4$s','%3$s','2030-01-10');
+            INSERT INTO activities(itinerary_day_id,name,starts_at,ends_at) VALUES
+                ('%4$s','Timed','10:00','11:30'), ('%4$s','Open end','15:00',NULL), ('%4$s','Unscheduled',NULL,NULL);
+            """.formatted(USER, TRIP, CITY, CITY_FIRST_DAY));
+
+        assertThat(flyway().migrate().migrationsExecuted).isEqualTo(MIGRATIONS - 1);
+
+        assertThat(count("SELECT count(*) FROM activities")).isEqualTo(2);
+        assertThat(value("SELECT duration_minutes || ' ' || estimate_pending FROM activities WHERE name = 'Timed'")).isEqualTo("90 false");
+        assertThat(value("SELECT duration_minutes || ' ' || estimate_pending FROM activities WHERE name = 'Open end'")).isEqualTo("60 true");
+        assertThat(value("SELECT trip_id || ' ' || itinerary_day_id || ' ' || duration_minutes FROM cart_items WHERE name = 'Unscheduled'"))
+            .isEqualTo(TRIP + " " + CITY_FIRST_DAY + " 60");
+        assertThat(value("SELECT departure_time || '-' || return_time FROM itinerary_days")).isEqualTo("08:00:00-20:00:00");
+        assertThat(count("SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() "
+            + "AND table_name = 'activities' AND column_name = 'ends_at'")).isZero();
+    }
+
+    @Test
+    void cartItems_shouldKeepDaysInsideTheTripAndValidateTimeConstraints() throws SQLException {
+        seed();
+        var insert = "INSERT INTO cart_items(trip_id,itinerary_day_id,name,duration_minutes,time_constraint,constraint_start,constraint_end) "
+            + "VALUES ('" + TRIP + "',%s,'%s',%d,'%s',%s,%s)";
+        execute(insert.formatted("NULL", "Fixed", 60, "FIXED_START", "'09:00'", "NULL"));
+        execute(insert.formatted("'" + CITY_FIRST_DAY + "'", "Window", 60, "WINDOW", "'09:00'", "'10:00'"));
+        rejectedByCheck(insert.formatted("NULL", "Short window", 90, "WINDOW", "'09:00'", "'10:00'"));
+        rejectedByCheck(insert.formatted("NULL", "Free with time", 60, "FREE", "'09:00'", "NULL"));
+        rejectedByCheck(insert.formatted("NULL", "Fixed with end", 60, "FIXED_START", "'09:00'", "'10:00'"));
+        rejectedByCheck(insert.formatted("NULL", "Unknown", 60, "ANYTIME", "NULL", "NULL"));
+        rejectedByCheck(insert.formatted("NULL", "No duration", 0, "FREE", "NULL", "NULL"));
+        rejectedByCheck(insert.formatted("NULL", " ", 60, "FREE", "NULL", "NULL"));
+        rejectedByCheck("UPDATE activities SET time_constraint = 'WINDOW', constraint_start = '10:00', constraint_end = '11:00' "
+            + "WHERE id = '" + MUSEUM_ACTIVITY + "'"); // The museum visit lasts 120 minutes.
+
+        execute("""
+            INSERT INTO trips(id,user_id,name,start_date,end_date) VALUES ('41000000-0000-0000-0000-000000000001','%1$s','Other','2030-01-10','2030-01-12');
+            INSERT INTO itineraries(id,trip_id,name,start_date,end_date)
+                VALUES ('61000000-0000-0000-0000-000000000001','41000000-0000-0000-0000-000000000001','Other','2030-01-10','2030-01-12');
+            INSERT INTO itinerary_days(id,itinerary_id,day)
+                VALUES ('51000000-0000-0000-0000-000000000001','61000000-0000-0000-0000-000000000001','2030-01-10');
+            """.formatted(USER));
+        rejectedByCheck(insert.formatted("'51000000-0000-0000-0000-000000000001'", "Other day", 60, "FREE", "NULL", "NULL"));
+        rejectedByCheck("UPDATE cart_items SET trip_id = '41000000-0000-0000-0000-000000000001' WHERE id = '" + DAY_CART_ITEM + "'");
+
+        // Removing a day returns its cart items to the global cart.
+        execute("DELETE FROM itinerary_days WHERE id = '" + BEACH_DAY + "'");
+        assertThat(value("SELECT itinerary_day_id FROM cart_items WHERE id = '" + DAY_CART_ITEM + "'")).isNull();
+    }
+
+    @Test
+    void planningDetails_shouldValidateDaysPreferencesAndTerms() throws SQLException {
+        seed();
+        assertThat(value("SELECT departure_time || '-' || return_time FROM itinerary_days WHERE id = '" + CITY_FIRST_DAY + "'"))
+            .isEqualTo("08:00:00-20:00:00");
+        rejectedByCheck("UPDATE itinerary_days SET departure_time = '20:00' WHERE id = '" + CITY_FIRST_DAY + "'");
+        execute("UPDATE itinerary_days SET departure_time = '06:30', return_time = '23:00' WHERE id = '" + CITY_FIRST_DAY + "'");
+
+        rejected("INSERT INTO trip_interests(trip_id,interest_code) VALUES ('" + TRIP + "','MUSEUMS')");
+        rejected("INSERT INTO trip_interests(trip_id,interest_code) VALUES ('" + TRIP + "','SHOPPING')");
+        rejected("DELETE FROM interests WHERE code = 'MUSEUMS'");
+        rejectedByCheck("INSERT INTO interests(code,label) VALUES ('lower','Invalid')");
+
+        rejected("INSERT INTO terms_acceptances(user_id,document,version) VALUES ('" + USER + "','TERMS_OF_USE','demo-1')");
+        rejectedByCheck("INSERT INTO terms_acceptances(user_id,document,version) VALUES ('" + USER + "','COOKIES','demo-2')");
+        rejectedByCheck("INSERT INTO terms_acceptances(user_id,document,version) VALUES ('" + USER + "','TERMS_OF_USE','  ')");
+        execute("INSERT INTO terms_acceptances(user_id,document,version) VALUES ('" + USER + "','TERMS_OF_USE','demo-2')");
+        execute("DELETE FROM users WHERE id = '" + USER + "'");
+        assertThat(count("SELECT count(*) FROM terms_acceptances")).isZero();
+    }
+
+    @Test
+    void placeDetails_shouldValidateValuesAndProtectTripDestinations() throws SQLException {
+        seed();
+        rejectedByCheck("UPDATE places SET price_level = 5 WHERE id = '" + MUSEUM_PLACE + "'");
+        rejectedByCheck("UPDATE places SET estimated_duration_minutes = 0 WHERE id = '" + MUSEUM_PLACE + "'");
+        rejected("UPDATE places SET interest_code = 'SHOPPING' WHERE id = '" + MUSEUM_PLACE + "'");
+        var hours = "INSERT INTO place_opening_hours(place_id,weekday,opens_at,closes_at) VALUES ('" + MUSEUM_PLACE + "',%d,'%s','%s')";
+        rejectedByCheck(hours.formatted(8, "09:00", "10:00"));
+        rejectedByCheck(hours.formatted(1, "09:00", "09:00"));
+        rejected(hours.formatted(2, "09:00", "18:00"));
+        execute(hours.formatted(1, "22:00", "02:00")); // Closes after midnight.
+
+        execute("UPDATE trips SET destination_place_id = '" + CITY_PLACE + "' WHERE id = '" + TRIP + "'");
+        rejected("DELETE FROM places WHERE id = '" + CITY_PLACE + "'");
+        execute("DELETE FROM places WHERE id = '" + MUSEUM_PLACE + "'");
+        assertThat(count("SELECT count(*) FROM place_opening_hours")).isZero();
     }
 
     @Test
@@ -262,7 +371,7 @@ class DatabaseMigrationIT {
         rejectedByCheck("UPDATE itineraries SET start_date = '2030-01-11' WHERE id = '" + CITY + "'");
         // Overlapping itineraries and activity times are permitted.
         execute("INSERT INTO itineraries(trip_id,name,start_date,end_date) VALUES ('" + TRIP + "','Day trip','2030-01-11','2030-01-11')");
-        execute("INSERT INTO activities(itinerary_day_id,name,starts_at,ends_at) VALUES ('" + CITY_FIRST_DAY + "','Overlap','11:00','13:00')");
+        execute("INSERT INTO activities(itinerary_day_id,name,starts_at,duration_minutes) VALUES ('" + CITY_FIRST_DAY + "','Overlap','11:00',120)");
         execute("UPDATE trips SET start_date = '2030-01-01', end_date = '2030-01-31' WHERE id = '" + TRIP + "'");
         execute("UPDATE itineraries SET end_date = '2030-01-11' WHERE id = '" + CITY + "'");
     }
@@ -271,10 +380,11 @@ class DatabaseMigrationIT {
     void deleteTrip_shouldCascadePlanningAndKeepCatalog() throws SQLException {
         seed();
         execute("DELETE FROM trips WHERE id = '" + TRIP + "'");
-        for (var table : List.of("itineraries", "itinerary_days", "activities")) {
+        for (var table : List.of("itineraries", "itinerary_days", "activities", "cart_items", "trip_interests")) {
             assertThat(count("SELECT count(*) FROM " + table)).isZero();
         }
         assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM interests")).isEqualTo(7);
         execute("DELETE FROM users WHERE id = '" + USER + "'");
         assertThat(count("SELECT count(*) FROM users")).isEqualTo(2);
     }
@@ -293,7 +403,7 @@ class DatabaseMigrationIT {
         seed();
         execute("UPDATE trips SET updated_at = '2000-01-01T00:00:00Z' WHERE id = '" + TRIP + "'");
         assertThat(count("SELECT count(*) FROM trips WHERE updated_at > '2020-01-01'")).isOne();
-        for (var table : List.of("users", "places", "trips", "itineraries", "itinerary_days", "activities")) {
+        for (var table : List.of("users", "places", "trips", "itineraries", "itinerary_days", "activities", "cart_items")) {
             assertThat(count("""
                 SELECT count(*) FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
                 JOIN pg_namespace n ON n.oid = c.relnamespace

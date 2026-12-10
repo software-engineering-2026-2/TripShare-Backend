@@ -1,6 +1,6 @@
 # Criar viagem
 
-`POST /trips` · `operationId: createTrip`
+`POST /trips` · `operationId: createTrip` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Cria uma viagem para o perfil autenticado. A viagem guarda nome, origem e período; as paradas (itinerários), seus dias e atividades são cadastrados à parte.
 

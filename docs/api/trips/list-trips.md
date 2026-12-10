@@ -1,6 +1,6 @@
 # Listar viagens
 
-`GET /trips` · `operationId: listTrips`
+`GET /trips` · `operationId: listTrips` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Lista somente as viagens do perfil autenticado, sem itinerários, dias ou atividades.
 

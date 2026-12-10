@@ -10,6 +10,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
@@ -53,6 +55,28 @@ public class Place {
 
     @Column(name = "source_url", columnDefinition = "text")
     private String sourceUrl;
+
+    /** Category label from the source; null means not informed. */
+    @Column(columnDefinition = "text")
+    private String category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "interest_code", foreignKey = @ForeignKey(name = "fk_places_interest"))
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private Interest interest;
+
+    @Column(columnDefinition = "text")
+    private String neighborhood;
+
+    @Column(name = "photo_url", columnDefinition = "text")
+    private String photoUrl;
+
+    @Column(name = "estimated_duration_minutes")
+    private Short estimatedDurationMinutes;
+
+    /** Source price scale from 1 (cheap) to 4 (expensive). */
+    @Column(name = "price_level")
+    private Short priceLevel;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)

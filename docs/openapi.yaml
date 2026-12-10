@@ -1,25 +1,161 @@
 openapi: 3.0.3
 info:
-  title: TripShare — Rotas de viagens
-  version: '2.0'
+  title: TripShare — API do backend
+  version: '2.1'
   description: |
-    Contrato de gerenciamento de viagens e itinerários, com consultas paginadas e autorização por proprietário.
-    Autenticação e perfis possuem documentação separada e não estão incluídos neste arquivo.
+    Contrato das dezesseis operações implementadas: cadastro e login (AuthController),
+    perfis (UserController), viagens (TripController) e itinerários (ItineraryController),
+    com consultas paginadas e autorização por proprietário.
     As descrições estão em português; campos, enums e mensagens literais preservam a API.
-    Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções.
-    A versão 2.0 acompanha a remodelação do banco: a viagem não tem mais destino próprio
-    (as paradas são itinerários) e as datas são obrigatórias.
+    Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções, e
+    docs/especificacao-do-projeto.md para os requisitos funcionais (RF-01–RF-16) de cada rota.
+    A versão 2.0 acompanhou a remodelação do banco: a viagem não tem mais destino próprio
+    (as paradas são itinerários) e as datas são obrigatórias. A versão 2.1 incluiu as consultas
+    de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
 servers:
   - url: http://localhost:8080
     description: Ambiente local padrão; substitua pela URL do seu ambiente.
 tags:
   - name: Itinerários
     description: Paradas de viagens próprias; sem APIs de dias ou atividades.
+  - name: Autenticação
+    description: Cadastro e login de perfis vinculados a contas Firebase (RF-01, RF-02).
+  - name: Usuários
+    description: Perfil público e edição do próprio perfil (RF-03).
   - name: Viagens
     description: Criação, edição, exclusão e consultas autorizadas pelo proprietário.
 security:
   - firebaseBearer: []
 paths:
+  /auth/register:
+    post:
+      tags: [Autenticação]
+      operationId: registerUser
+      summary: Cria o perfil TripShare de uma conta Firebase (RF-01).
+      description: |
+        Exige token Firebase válido, mas não perfil local. O uuid do corpo deve ser igual ao UID do token.
+        O e-mail vem do token; email, role e status enviados pelo cliente são ignorados (role USER, status ACTIVE).
+        UID, e-mail ou username já cadastrados (sem diferenciar maiúsculas) retornam 409. Insere auth e users
+        na mesma transação. O aceite dos termos do RF-01 não é recebido nem persistido.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterRequest'}
+            example: {uuid: firebase-uid-alex, username: alex, name: Alex Lima, hometown: Campina Grande}
+      responses:
+        '201':
+          description: Perfil criado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+              examples:
+                criado: {$ref: '#/components/examples/User'}
+        '400':
+          description: Invalid request body para JSON/DTO inválido; Firebase token must contain a valid email para token sem e-mail válido.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BadRequestBody'}
+              examples:
+                corpo:
+                  value: {status: 400, message: Invalid request body}
+                email:
+                  value: {status: 400, message: Firebase token must contain a valid email}
+        '401': {$ref: '#/components/responses/UnauthorizedOrUidMismatch'}
+        '409':
+          description: UID, e-mail ou username já cadastrados, inclusive por corrida concorrente.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 409, message: 'UID, email or username already registered'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      operationId: login
+      summary: Confirma o perfil ativo do token e o devolve (RF-02).
+      description: |
+        Não emite token nem cria sessão; cada requisição envia o ID token Firebase. O uuid do corpo deve ser
+        igual ao UID do token. 404 indica conta Firebase sem perfil (o cliente deve concluir o cadastro).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LoginRequest'}
+            example: {uuid: firebase-uid-alex}
+      responses:
+        '200':
+          description: Perfil do usuário autenticado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+              examples:
+                perfil: {$ref: '#/components/examples/User'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/UnauthorizedOrUidMismatch'}
+        '403': {$ref: '#/components/responses/UserSuspended'}
+        '404': {$ref: '#/components/responses/UserNotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/me:
+    patch:
+      tags: [Usuários]
+      operationId: updateMyProfile
+      summary: Edita o perfil do usuário autenticado (RF-03).
+      description: |
+        O perfil é sempre o do UID do token. Campos ausentes ou null preservam os valores atuais;
+        {} é aceito. Campos desconhecidos (username, email, role, status) são ignorados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateUserRequest'}
+            example: {bio: Mochileiro, hometown: João Pessoa}
+      responses:
+        '200':
+          description: Perfil completo após a alteração.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/User'}
+              examples:
+                perfil: {$ref: '#/components/examples/User'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/UserSuspended'}
+        '404': {$ref: '#/components/responses/UserNotFound'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: UUID do perfil (users.id), não o UID do Firebase.
+        schema: {type: string, format: uuid}
+        example: 10000000-0000-0000-0000-000000000001
+    get:
+      tags: [Usuários]
+      operationId: getPublicProfile
+      summary: Consulta o perfil público de um usuário (RF-03).
+      description: |
+        Exige token válido, mas não exige perfil do solicitante. Devolve somente username, name, bio e hometown.
+        Perfil suspenso retorna 403.
+      responses:
+        '200':
+          description: Dados públicos do perfil.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/UserPublic'}
+              example: {username: alex, name: Alex Lima, bio: Mochileiro, hometown: Campina Grande}
+        '400':
+          description: UUID inválido no caminho; corpo gerado pelo framework.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BadRequestBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/UserSuspended'}
+        '404': {$ref: '#/components/responses/UserNotFound'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /trips:
     get:
       tags:
@@ -254,8 +390,8 @@ paths:
       description: |
         Exige perfil ativo e propriedade. A confirmação é o valor literal true na query.
         A consulta à prévia não é obrigatória nem reserva o estado da viagem.
-        Itinerários, dias e atividades são removidos por cascatas na mesma transação.
-        O catálogo de lugares é preservado. Repetir após sucesso retorna 404.
+        Itinerários, dias, atividades, itens do carrinho e preferências são removidos por cascatas
+        na mesma transação. O catálogo de lugares é preservado. Repetir após sucesso retorna 404.
       externalDocs:
         description: Documentação completa da exclusão e seus efeitos.
         url: api/trips/delete-trip.md
@@ -685,6 +821,40 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+    InvalidBody:
+      description: JSON ilegível, body ausente ou violação das validações do DTO.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {status: 400, message: Invalid request body}
+    UnauthorizedOrUidMismatch:
+      description: Erros de token ou uuid do corpo diferente do UID do token.
+      headers:
+        WWW-Authenticate:
+          description: Esquema de autenticação exigido.
+          schema: {type: string, enum: [Bearer]}
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            ausente:
+              value: {status: 401, message: Firebase Bearer token is required}
+            invalido:
+              value: {status: 401, message: Invalid Firebase token}
+            uid:
+              value: {status: 401, message: UID does not match the Firebase token}
+    UserSuspended:
+      description: Perfil com status SUSPENDED.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {status: 403, message: User is suspended}
+    UserNotFound:
+      description: Não existe perfil para o UID autenticado ou para o id informado.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {status: 404, message: User profile not found}
     InvalidPagination:
       description: Invalid pagination parameters para page negativo ou size menor que 1; UUID e inteiros não conversíveis geram erros do framework.
       content:
@@ -864,6 +1034,54 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/Itinerary'
+    RegisterRequest:
+      type: object
+      required: [uuid, username, name]
+      properties:
+        uuid: {type: string, maxLength: 128, description: "UID do Firebase; deve ser igual ao UID do token."}
+        username: {type: string, maxLength: 50, description: "Não branco; salvo com trim(). Único sem diferenciar maiúsculas."}
+        name: {type: string, maxLength: 120, description: "Nome de exibição não branco; salvo com trim()."}
+        phone: {type: string, nullable: true, maxLength: 32, pattern: '^\+[1-9]\d{1,14}$', description: "Telefone E.164 opcional."}
+        bio: {type: string, nullable: true, description: "Biografia opcional; sem limite no DTO."}
+        hometown: {type: string, nullable: true, description: "Cidade de origem opcional; sem limite no DTO."}
+    LoginRequest:
+      type: object
+      required: [uuid]
+      properties:
+        uuid: {type: string, maxLength: 128, description: "UID do Firebase; deve ser igual ao UID do token."}
+    UpdateUserRequest:
+      type: object
+      description: Todos os campos são opcionais; null preserva o valor atual. O objeto vazio é aceito.
+      properties:
+        name: {type: string, nullable: true, maxLength: 120, pattern: '.*\S.*', description: "Nome não branco; salvo com trim()."}
+        phone: {type: string, nullable: true, maxLength: 32, pattern: '^\+[1-9]\d{1,14}$', description: "Telefone E.164; string vazia é rejeitada."}
+        bio: {type: string, nullable: true, maxLength: 500, description: "Biografia; string vazia é aceita."}
+        hometown: {type: string, nullable: true, maxLength: 120, description: "Cidade de origem; string vazia é aceita."}
+    User:
+      type: object
+      required: [id, authId, uuid, username, name, email, phone, bio, hometown, role, status, createdAt, updatedAt]
+      properties:
+        id: {type: string, format: uuid, description: "UUID do perfil (users.id)."}
+        authId: {type: string, format: uuid, description: "UUID da identidade interna (auth.id)."}
+        uuid: {type: string, description: "UID do Firebase (auth.uuid), string opaca."}
+        username: {type: string, description: "Nome de usuário único."}
+        name: {type: string, description: "Nome de exibição."}
+        email: {type: string, format: email, description: "E-mail obtido do token Firebase."}
+        phone: {type: string, nullable: true, description: "Telefone E.164."}
+        bio: {type: string, nullable: true, description: "Biografia."}
+        hometown: {type: string, nullable: true, description: "Cidade de origem."}
+        role: {type: string, enum: [USER, ADMIN], description: "Papel do usuário."}
+        status: {type: string, enum: [ACTIVE, SUSPENDED], description: "Situação da conta."}
+        createdAt: {type: string, format: date-time, description: "Instante do cadastro."}
+        updatedAt: {type: string, format: date-time, description: "Instante da última alteração."}
+    UserPublic:
+      type: object
+      required: [username, name, bio, hometown]
+      properties:
+        username: {type: string, description: "Nome de usuário."}
+        name: {type: string, description: "Nome de exibição."}
+        bio: {type: string, nullable: true, description: "Biografia."}
+        hometown: {type: string, nullable: true, description: "Cidade de origem."}
     CreateTripRequest:
       type: object
       required: [name, startDate, endDate]
@@ -1014,6 +1232,22 @@ components:
         createdAt: {type: string, format: date-time, description: "Instante da criação."}
         updatedAt: {type: string, format: date-time, description: "Instante da última alteração."}
   examples:
+    User:
+      summary: Perfil completo.
+      value:
+        id: 10000000-0000-0000-0000-000000000001
+        authId: 00000000-0000-0000-0000-000000000001
+        uuid: firebase-uid-alex
+        username: alex
+        name: Alex Lima
+        email: alex@example.invalid
+        phone: null
+        bio: null
+        hometown: Campina Grande
+        role: USER
+        status: ACTIVE
+        createdAt: '2026-11-17T12:00:00Z'
+        updatedAt: '2026-11-17T12:00:00Z'
     Trip:
       summary: Viagem criada.
       value:

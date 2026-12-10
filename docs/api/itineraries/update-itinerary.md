@@ -1,6 +1,6 @@
 # Editar itinerário
 
-`PATCH /trips/{id}/itineraries/{itineraryId}` · `operationId: updateItinerary`
+`PATCH /trips/{id}/itineraries/{itineraryId}` · `operationId: updateItinerary` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
 Altera parcialmente uma parada, preservando sua viagem e a integridade dos períodos.
 

@@ -104,8 +104,9 @@ class TripPlacesApiTest {
                     return id;
                 });
         jdbc.update("""
-                INSERT INTO activities (id, itinerary_day_id, place_id, name, created_at, updated_at)
-                VALUES (?, ?, ?, 'Atividade', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                INSERT INTO activities (id, itinerary_day_id, place_id, name, starts_at, duration_minutes,
+                                        created_at, updated_at)
+                VALUES (?, ?, ?, 'Atividade', '10:00', 60, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """, UUID.randomUUID(), dayId, place.getId());
     }
 

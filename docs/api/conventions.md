@@ -1,4 +1,4 @@
-# Convenções das rotas de viagens e itinerários
+# Convenções das rotas
 
 [Índice das rotas](README.md) · [Contrato OpenAPI](../openapi.yaml)
 
@@ -21,9 +21,18 @@ Para operações sobre uma viagem existente, `TRIP_ID` deve pertencer ao perfil 
 
 ## Autenticação e autorização
 
-Todas as operações exigem `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`. O backend valida o token em cada requisição, sem sessão HTTP. O prefixo Bearer é aceito sem distinção entre maiúsculas e minúsculas. O backend não emite outro token nessas rotas.
+Todas as dezesseis operações exigem `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, inclusive `POST /auth/register`, `POST /auth/login` e `GET /users/{id}`: não há rota pública. O backend valida o token em cada requisição, sem sessão HTTP. O prefixo Bearer é aceito sem distinção entre maiúsculas e minúsculas. O backend não emite outro token.
 
-O UID validado precisa estar associado a um perfil no PostgreSQL. Perfil inexistente retorna `404`; perfil suspenso retorna `403`. Na criação de viagem, esse perfil se torna proprietário. Na listagem de viagens, a consulta é limitada a esse proprietário. Nas operações sobre uma viagem, o serviço verifica o perfil, sua situação, a existência da viagem e sua propriedade, nessa ordem. Não há exceção para administradores acessarem viagens alheias nessas operações.
+Exigência de perfil local por grupo de rotas:
+
+| Rotas | Perfil do solicitante |
+| --- | --- |
+| `POST /auth/register` | Não pode existir ainda; a rota o cria. O `uuid` do corpo deve coincidir com o UID do token. |
+| `POST /auth/login` | Deve existir e estar ativo. O `uuid` do corpo deve coincidir com o UID do token. |
+| `GET /users/{id}` | Não é verificado; basta um token válido. O perfil consultado não pode estar suspenso. |
+| `PATCH /users/me`, rotas `/trips` e de itinerários | Deve existir e estar ativo. |
+
+Nas rotas de viagens e itinerários, perfil inexistente retorna `404` e perfil suspenso retorna `403`. Na criação de viagem, esse perfil se torna o proprietário. Na listagem de viagens, a consulta é limitada a esse proprietário. Nas operações sobre uma viagem, o serviço verifica o perfil, sua situação, a existência da viagem e sua propriedade, nessa ordem. Não há exceção para administradores acessarem viagens alheias.
 
 Nos itinerários, após autorizar a viagem, a busca usa o identificador do itinerário e o da viagem juntos. Itinerário inexistente ou de outra viagem retorna `404` com `Itinerary not found`. O vínculo com a viagem é imutável.
 
@@ -33,7 +42,9 @@ Veja o [fluxo de autenticação](../auth.md) para os detalhes do Firebase.
 
 ## Valores ausentes, nulos e vazios
 
-Na criação, `name`, `startDate` e `endDate` não podem estar ausentes ou nulos; `origin` é opcional. Veja [criar viagem](trips/create-trip.md).
+As regras desta seção valem para as rotas de viagens e itinerários. Para cadastro e perfil, veja [cadastrar perfil](auth/register.md#acesso-e-entrada) e [editar o próprio perfil](users/update-my-profile.md#acesso-e-entrada).
+
+Na criação da viagem, `name`, `startDate` e `endDate` não podem estar ausentes ou nulos; `origin` é opcional. Veja [criar viagem](trips/create-trip.md).
 
 No PATCH, os campos ausentes ou `null` não substituem os valores existentes. Não é possível apagar datas com `null`. Um objeto `{}` é aceito.
 
@@ -77,16 +88,20 @@ Os erros tratados por `ApiExceptionHandler` e pela segurança usam o formato aba
 | HTTP | Mensagem literal | Condição |
 | --- | --- | --- |
 | `400` | `Invalid request body` | Body ausente quando obrigatório, JSON ilegível ou violação das validações do DTO. |
+| `400` | `Firebase token must contain a valid email` | Token sem e-mail válido (cadastro). |
 | `401` | `Firebase Bearer token is required` | Header ausente, esquema incorreto ou token vazio. |
 | `401` | `Invalid Firebase token` | Token inválido ou expirado. |
+| `401` | `UID does not match the Firebase token` | `uuid` do corpo difere do UID do token (cadastro e login). |
 | `403` | `User is suspended` | Perfil suspenso. |
 | `403` | `You do not own this trip` | Viagem de outro proprietário; não se aplica à criação. |
 | `403` | `Access denied` | Recusa pela camada Spring Security. |
 | `404` | `User profile not found` | UID autenticado sem perfil local. |
 | `404` | `Trip not found` | Viagem inexistente; não se aplica à criação. |
+| `409` | `UID, email or username already registered` | Cadastro duplicado, inclusive por corrida concorrente nos índices únicos de `auth`/`users`. |
 | `500` | `Database operation failed` | Violação de integridade capturada sem um tratamento de negócio específico. |
 | `503` | `Database operation unavailable` | Falha de acesso ao banco capturada pelo handler. |
 | `503` | `Firebase authentication unavailable` | Não foi possível validar o token por indisponibilidade da autenticação. |
+| `503` | `External place source unavailable` | Falha na API externa de locais (Foursquare). Mapeado no handler, mas nenhuma rota atual o produz. |
 
 Conflitos conhecidos de período retornam `409`. A edição de viagem preserva a resposta de negócio com `conflicts` quando o serviço identifica as paradas incompatíveis. Violações conhecidas dos triggers/constraints de período, inclusive em corridas concorrentes, retornam `{status, message}` sem `conflicts`: `Itinerary period must be inside the trip period`, `Remove itinerary days outside the new itinerary period first` ou `Adjust itineraries outside the new trip period first`, conforme a regra. Outras violações de integridade conservam o `500` documentado. Isso não adiciona detecção geral de edição concorrente.
 
@@ -96,13 +111,12 @@ As respostas `401` incluem `WWW-Authenticate: Bearer`. As páginas das operaçõ
 
 ## Transações e repetição de chamadas
 
-Criação, edição e exclusão de viagens e itinerários executam em transação: alterações no banco são confirmadas juntas ou revertidas em caso de falha. A prévia e a listagem de itinerários usam leitura com isolamento `REPEATABLE_READ` dentro de uma única chamada; as demais consultas usam transação somente de leitura, com o isolamento padrão.
+Cadastro, edição de perfil e criação, edição e exclusão de viagens e itinerários executam em transação: alterações no banco são confirmadas juntas ou revertidas em caso de falha. A prévia e a listagem de itinerários usam leitura com isolamento `REPEATABLE_READ` dentro de uma única chamada; as demais consultas usam transação somente de leitura, com o isolamento padrão.
 
-Não há chave de idempotência, `ETag` ou `If-Match` implementado nesses controllers. Repetir um POST cria outra viagem ou outro itinerário, conforme a rota. Repetir um DELETE após a exclusão retorna `404`. Repetir um PATCH com os mesmos valores é inofensivo e retorna `200`. Se uma resposta se perder, não presuma que a escrita falhou.
+Não há chave de idempotência, `ETag` ou `If-Match` implementado nos controllers. Repetir `POST /trips` ou `POST /trips/{id}/itineraries` cria outra viagem ou outro itinerário; repetir `POST /auth/register` retorna `409`. Repetir um DELETE após a exclusão retorna `404`. Repetir um PATCH com os mesmos valores é inofensivo e retorna `200`. Se uma resposta se perder, não presuma que a escrita falhou.
 
 ## Fontes da implementação
 
-- [ItineraryController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/ItineraryController.java) e [ItineraryService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/ItineraryService.java).
-- [TripController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/TripController.java) e [TripService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/TripService.java).
+- [AuthController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/AuthController.java), [UserController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/UserController.java), [TripController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/TripController.java) e [ItineraryController](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/controller/ItineraryController.java), com os serviços [AuthService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/AuthService.java), [UserService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/UserService.java), [TripService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/TripService.java) e [ItineraryService](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/service/ItineraryService.java).
 - [SecurityConfig](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/config/SecurityConfig.java) e [FirebaseAuthenticationFilter](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/handlers/FirebaseAuthenticationFilter.java).
 - [ApiExceptionHandler](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/exceptions/ApiExceptionHandler.java), [ErrorResponse](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/dto/ErrorResponse.java) e [SecurityErrors](../../trip.share/src/main/java/ufcg/software/engineering/trip/share/handlers/SecurityErrors.java).

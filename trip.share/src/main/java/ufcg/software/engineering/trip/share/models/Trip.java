@@ -4,7 +4,9 @@ import jakarta.persistence.*;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -27,6 +29,19 @@ public class Trip {
     @JoinColumn(name = "user_id", nullable = false, foreignKey = @ForeignKey(name = "fk_trips_user"))
     @OnDelete(action = OnDeleteAction.CASCADE)
     private User user;
+
+    /** Optional fixed destination (RF-04); the catalog cannot delete a place in use. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "destination_place_id", foreignKey = @ForeignKey(name = "fk_trips_destination"))
+    private Place destination;
+
+    /** Optional preferences (RF-16). */
+    @ManyToMany
+    @JoinTable(name = "trip_interests",
+            joinColumns = @JoinColumn(name = "trip_id", foreignKey = @ForeignKey(name = "fk_trip_interests_trip")),
+            inverseJoinColumns = @JoinColumn(name = "interest_code",
+                    foreignKey = @ForeignKey(name = "fk_trip_interests_interest")))
+    private Set<Interest> interests = new HashSet<>();
 
     @Column(nullable = false, length = 120)
     private String name;

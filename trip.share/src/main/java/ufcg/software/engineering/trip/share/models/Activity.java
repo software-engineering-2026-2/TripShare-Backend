@@ -8,6 +8,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -39,11 +40,23 @@ public class Activity {
     @Column(columnDefinition = "text")
     private String description;
 
-    @Column(name = "starts_at")
+    @Column(name = "starts_at", nullable = false)
     private LocalTime startsAt;
 
-    @Column(name = "ends_at")
-    private LocalTime endsAt;
+    /** The end time is derived: startsAt + durationMinutes. */
+    @Column(name = "duration_minutes", nullable = false)
+    private Short durationMinutes;
+
+    /** Estimated travel time before this activity; null when unknown. */
+    @Column(name = "travel_minutes")
+    private Short travelMinutes;
+
+    @ColumnDefault("false")
+    @Column(name = "estimate_pending", nullable = false)
+    private boolean estimatePending;
+
+    @Embedded
+    private TimeConstraint timeConstraint = TimeConstraint.free();
 
     @Column(precision = 9, scale = 6)
     private BigDecimal latitude;

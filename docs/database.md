@@ -1,14 +1,19 @@
 # TripShare database
 
-Modelo PostgreSQL 16 focado no planejamento de viagens. O esquema foi remodelado do zero: a migration
-única `V1__create_schema.sql` substitui as antigas V1–V8, que modelavam também catálogo de destinos,
-comunidade, moderação e ranking.
+Modelo PostgreSQL 16 focado no planejamento de viagens. O esquema foi remodelado do zero em
+`V1__create_schema.sql`, que substitui as antigas V1–V8 (catálogo de destinos, comunidade, moderação e
+ranking). `V2__model_planning_requirements.sql` acrescenta o que os requisitos `RF-01`–`RF-16` da
+[especificação](especificacao-do-projeto.md) exigem: aceite de termos, destino opcional, detalhes e horários
+de locais, interesses e preferências, carrinho, restrições de horário, janela diária e duração das atividades.
 
-A cadeia de planejamento é `trips → itineraries → itinerary_days → activities`. `places` é o catálogo
-de locais (cidades ou pontos de interesse) e `auth`/`users` guardam a identidade Firebase e o perfil.
+A cadeia de planejamento é `trips → itineraries → itinerary_days → activities`. Os itens ainda sem horário
+ficam em `cart_items` (carrinho global da viagem ou carrinho de um dia). `places` é o catálogo de locais
+(cidades ou pontos de interesse), `interests` é a lista de referência de interesses e `auth`/`users`
+guardam a identidade Firebase e o perfil.
 
-As entidades JPA `Trip`, `Itinerary`, `ItineraryDay`, `Activity` e `Place` mapeiam essas tabelas e são
-validadas pelo Hibernate (`ddl-auto=validate`) na inicialização.
+As entidades JPA de `trip.share/.../models/` mapeiam todas as tabelas e são validadas pelo Hibernate
+(`ddl-auto=validate`) na inicialização. As tabelas da V2 ainda **não têm API**: o banco está pronto para
+as rotas dos RFs correspondentes.
 
 ## Executar
 
@@ -79,13 +84,14 @@ O Maven do migrador opera offline, com dependências previamente resolvidas dura
 | Versão | Responsabilidade |
 |---|---|
 | V1 | Esquema completo: identidade, catálogo de locais, planejamento de viagens, triggers de `updated_at` e de períodos |
+| V2 | Requisitos de planejamento: `terms_acceptances`, `interests` (com as 7 linhas de referência), `trip_interests`, `place_opening_hours`, `cart_items`; colunas novas em `places`, `trips`, `itinerary_days` e `activities`; migra atividades sem horário para o carrinho e substitui `activities.ends_at` por `duration_minutes` |
 
 O histórico fica em `flyway_schema_history`. Cada inicialização valida checksums e aplica apenas
 versões pendentes, sob o bloqueio de migração do Flyway. `clean` e baseline automática estão
 desabilitados. Migrações fora de ordem, scripts com nome inválido, versões ausentes/mais recentes no
 banco e checksums diferentes interrompem a execução. Hibernate usa `validate`: não cria nem modifica tabelas.
 
-Para evoluir, adicione `V2__description.sql`, depois V3 etc. Nunca edite migrations já aplicadas.
+Para evoluir, adicione `V3__description.sql`, depois V4 etc. Nunca edite migrations já aplicadas.
 Uma migration PostgreSQL transacional com erro é revertida; investigue antes de repetir. Não use
 `repair` para esconder divergências de scripts.
 
@@ -104,7 +110,8 @@ Se houver dados a preservar, faça um `pg_dump` antes. Não há migração de da
 
 ## Seeds
 
-Não há dados de referência em migrations.
+A única carga em migration é a lista de referência `interests` (V2), que faz parte do esquema: as
+preferências e os locais apontam para ela por FK. Dados de demonstração nunca vão para migrations.
 
 `scripts/seeds/demo.sql` contém fixtures explicitamente fictícias, separadas do JAR e das migrations.
 O script só as executa com `--demo` e `APP_ENV=development` (padrão local). O seed usa transação,
@@ -113,8 +120,11 @@ nem sobrescrevem edições.
 
 São criadas as contas `demo_alex`, `demo_sam` e `demo_admin`, com emails no domínio reservado
 `example.invalid`; a última tem papel ADMIN. As identidades `demo-only-*` são UIDs fictícios e não
-habilitam login Firebase. O seed cria três locais de origem `DEMO` e uma viagem de `demo_alex` com
-dois itinerários, três dias e três atividades. Nunca use essas contas em produção.
+habilitam login Firebase. O seed cria três locais de origem `DEMO` (o museu com categoria, interesse,
+duração estimada e horários de terça a domingo), o aceite de termos de `demo_alex` e uma viagem dele com
+dois itinerários, três dias, três atividades, dois interesses e dois itens no carrinho: um no carrinho
+de um dia e outro no carrinho global, com janela de visita. Como a viagem tem duas paradas, ela não tem
+destino fixo. Nunca use essas contas em produção.
 
 ## Modelo
 
@@ -122,22 +132,47 @@ dois itinerários, três dias e três atividades. Nunca use essas contas em prod
 |---|---|---|
 | `auth` | Identidade Firebase (`uuid` = UID opaco, não um UUID PostgreSQL) | — |
 | `users` | Perfil do usuário; `auth_id` obrigatório e único | `auth` |
-| `places` | Catálogo de cidades e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`) | — |
-| `trips` | Viagem como um todo: nome, origem e período | `users` |
+| `terms_acceptances` | Aceite de uma versão dos Termos de Uso ou da Política de Privacidade (RF-01) | `users` |
+| `interests` | Lista de referência de interesses (RF-07, RF-16) | — |
+| `places` | Catálogo de cidades e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`), com detalhes opcionais: categoria, interesse, bairro, foto, duração estimada e nível de preço (RF-06, RF-07) | — |
+| `place_opening_hours` | Intervalos de funcionamento de um local por dia da semana (RF-06, RF-10) | `places` |
+| `trips` | Viagem como um todo: nome, origem, período e destino fixo opcional (RF-04) | `users` |
+| `trip_interests` | Preferências opcionais da viagem (RF-16) | `trips`, `interests` |
 | `itineraries` | Cada parada da viagem (ex.: "Lisboa"), com período próprio e local opcional do catálogo | `trips` |
-| `itinerary_days` | Um registro por data do itinerário | `itineraries` |
-| `activities` | O que acontece em cada dia, com horários locais e local opcional | `itinerary_days` |
+| `itinerary_days` | Um registro por data do itinerário, com horário de saída e retorno (padrão 08:00–20:00) | `itineraries` |
+| `activities` | Atividade agendada em um dia: horário de início, duração, restrição e estimativas | `itinerary_days` |
+| `cart_items` | Item não alocado: sem dia (carrinho global) ou com dia e sem horário (carrinho do dia), com duração e restrição (RF-08–RF-10) | `trips`, `itinerary_days` |
 
 Decisões de modelagem:
 
-- O destino da viagem é a lista de `itineraries`; `trips` guarda apenas a `origin`.
+- O destino fixo da viagem é opcional (`trips.destination_place_id`). Uma viagem com várias paradas pode não
+  ter destino fixo; as paradas continuam em `itineraries`, que também contêm os dias. A FK é `RESTRICT`:
+  como a viagem não guarda um nome próprio do destino, o catálogo não pode apagar um destino em uso.
 - Destino e roteiro foram fundidos em `itineraries`, pois eram 1:1 e repetiam as mesmas datas.
 - Datas de viagem e de itinerário são obrigatórias. Não existe mais viagem só com duração; a duração é
   calculada (`end_date - start_date + 1`).
 - `itinerary_days.day` é `date`, permitindo ordenar, validar o intervalo e montar calendário. O "dia N" da
   viagem é calculado na consulta (`day - trips.start_date + 1`).
-- `activities.starts_at`/`ends_at` são `time`, locais ao destino; a data vem do dia. Atividades que cruzam a
-  meia-noite ou fusos (voos) não são representáveis sem mudar para `timestamptz`.
+- Carrinho e roteiro são tabelas separadas. Um item **sem horário** é `cart_items` (sem dia = carrinho global;
+  com dia = carrinho do dia). Ao receber horário, a aplicação o move para `activities`; ao voltar aos não
+  alocados (RF-13), faz o inverso. Os dois guardam nome, local, descrição, duração e restrição. O contador
+  do carrinho é um `COUNT` (sem coluna desnormalizada). O mesmo local pode aparecer mais de uma vez
+  (o RF-08 permite duplicar após confirmação).
+- Toda atividade tem `starts_at` e `duration_minutes`; o término é calculado (`starts_at + duração`) e não é
+  armazenado. Os horários são `time` locais ao destino; a data vem do dia. Atividades que cruzam a meia-noite
+  ou fusos (voos) não são representáveis sem mudar para `timestamptz`.
+- `activities.description` guarda as observações do roteiro. `travel_minutes` é o deslocamento estimado antes da
+  atividade (nulo = desconhecido) e `estimate_pending` marca estimativas que exigem revisão (RF-11).
+- Restrição de horário (RF-10): `time_constraint` = `FREE`, `FIXED_START` (só `constraint_start`) ou `WINDOW`
+  (`constraint_start` e `constraint_end`, com janela ≥ duração). Fica nas duas tabelas, porque acompanha o item.
+- Cada dia tem `departure_time` e `return_time` (padrão 08:00 e 20:00, saída antes do retorno).
+- Interesses são uma tabela de referência, e não um CHECK repetido: o RF-16 exige uma lista consultável, e
+  `trip_interests` e `places.interest_code` apontam para ela.
+- Detalhes de local ausentes ficam `NULL` ("Não informado", RF-06). `price_level` segue a escala 1–4 do
+  provedor. Em `place_opening_hours`, `weekday` segue a ISO 8601 (1 = segunda) e `closes_at < opens_at`
+  representa um horário que passa da meia-noite.
+- O roteiro gerado (RF-11) é gravado direto, sem estado de rascunho: não há publicação, e a geração roda em
+  transação, então uma falha preserva o roteiro anterior.
 - Itinerários da mesma viagem podem se sobrepor (ex.: o dia da troca de cidade).
 
 ## Convenções e integridade
@@ -148,25 +183,30 @@ Decisões de modelagem:
   `version` em `users` e `trips` serve ao controle otimista com `@Version`.
 - Nomes não podem ser vazios (`btrim(...) <> ''`). Email e username têm índices únicos em `lower(...)`.
 - Coordenadas (`places`, `activities`) são um par completo dentro dos limites geográficos, ou ambas nulas.
-- `ends_at > starts_at` quando ambos estão preenchidos.
+- Durações (`activities`, `cart_items`, `places.estimated_duration_minutes`) ficam entre 1 e 1440 minutos;
+  `travel_minutes ≥ 0`; `price_level` entre 1 e 4; `weekday` entre 1 e 7; `departure_time < return_time`.
+- A forma da restrição de horário é verificada por CHECK nas duas tabelas, inclusive janela ≥ duração.
 - Regras entre tabelas, garantidas por trigger com `SQLSTATE 23514` (`check_violation`):
   1. O período de `itineraries` fica dentro do período da `trip` (`trg_itineraries_period`).
   2. `itinerary_days.day` fica dentro do período do itinerário (`trg_itinerary_days_period`).
   3. Encurtar uma viagem que deixaria itinerários de fora é bloqueado (`trg_trips_period`).
   4. Encurtar um itinerário que deixaria dias de fora é bloqueado (`trg_itineraries_period`).
+  5. O dia de um item do carrinho pertence a um itinerário da mesma viagem (`trg_cart_items_day`).
   Antes de encurtar, ajuste ou remova os filhos na mesma transação.
-- Sobreposição de horários entre atividades do mesmo dia **não** é verificada pelo banco.
+- Sobreposição de horários entre atividades do mesmo dia, excesso sobre o horário de retorno e horário fora do
+  funcionamento **não** são verificados pelo banco: pelos RFs, geram aviso na aplicação, não bloqueio.
 - Firebase é responsável pelas credenciais e tokens. Não persistir senhas, tokens originais ou chaves de serviço.
 
 ## Exclusão
 
 | Ação | Efeito |
 |---|---|
-| Excluir `users` | Remove suas viagens e toda a cadeia abaixo (`ON DELETE CASCADE`) |
-| Excluir `trips` | Remove itinerários, dias e atividades |
-| Excluir `itineraries` | Remove dias e atividades |
-| Excluir `itinerary_days` | Remove atividades |
-| Excluir `places` | `itineraries.place_id` e `activities.place_id` viram `NULL`; nome e coordenadas próprios são preservados |
+| Excluir `users` | Remove suas viagens, toda a cadeia abaixo e seus aceites de termos (`ON DELETE CASCADE`) |
+| Excluir `trips` | Remove itinerários, dias, atividades, itens do carrinho e preferências |
+| Excluir `itineraries` | Remove dias e atividades; os itens do carrinho desses dias voltam ao carrinho global |
+| Excluir `itinerary_days` | Remove atividades; os itens do carrinho do dia voltam ao carrinho global (`SET NULL`) |
+| Excluir `places` | Bloqueado se for destino de uma viagem. Caso contrário, remove seus horários, e `place_id` de itinerários, atividades e itens do carrinho vira `NULL`, preservando nome e coordenadas próprios |
+| Excluir `interests` | Bloqueado se usado em preferências; `places.interest_code` vira `NULL` |
 | Excluir `auth` | Bloqueado enquanto houver `users` referenciando |
 
 ## Consultas de referência
@@ -183,7 +223,7 @@ LIMIT 20;
 
 -- Roteiro completo de uma viagem, em ordem cronológica, com o "dia N".
 SELECT i.name AS itinerary, d.day, d.day - t.start_date + 1 AS day_number,
-       a.starts_at, a.ends_at, a.name AS activity
+       a.starts_at, a.duration_minutes, a.name AS activity
 FROM trips t
 JOIN itineraries i ON i.trip_id = t.id
 JOIN itinerary_days d ON d.itinerary_id = i.id
@@ -199,6 +239,24 @@ JOIN itineraries i ON i.id = d.itinerary_id
 LEFT JOIN places p ON p.id = a.place_id
 WHERE i.trip_id = :'trip_id'::uuid
   AND coalesce(a.latitude, p.latitude) IS NOT NULL;
+
+-- Itens não alocados (RF-09): carrinho global primeiro, depois o de cada dia (idx_cart_items_trip).
+SELECT c.id, c.name, c.duration_minutes, c.time_constraint, c.constraint_start, c.constraint_end, d.day
+FROM cart_items c
+LEFT JOIN itinerary_days d ON d.id = c.itinerary_day_id
+WHERE c.trip_id = :'trip_id'::uuid
+ORDER BY d.day NULLS FIRST, c.created_at, c.id;
+
+-- Contador do carrinho no cabeçalho.
+SELECT count(*) FROM cart_items WHERE trip_id = :'trip_id'::uuid;
+
+-- Roteiro de um dia com término calculado e a janela de saída/retorno.
+SELECT a.name, a.starts_at, a.starts_at + make_interval(mins => a.duration_minutes) AS ends_at,
+       a.travel_minutes, a.estimate_pending, d.departure_time, d.return_time
+FROM activities a
+JOIN itinerary_days d ON d.id = a.itinerary_day_id
+WHERE d.id = :'day_id'::uuid
+ORDER BY a.starts_at, a.id;
 ```
 
 ## Testes
@@ -212,7 +270,8 @@ WHERE i.trip_id = :'trip_id'::uuid
 ```
 
 Testcontainers inicia PostgreSQL temporário e não utiliza o volume do desenvolvimento. `DatabaseMigrationIT`
-cobre a migration, checksums, seeds, constraints, triggers de período e cascatas; `TripManagementPostgresIT` e
+cobre as migrations (inclusive a migração de dados V1 → V2), checksums, seeds, constraints, triggers de
+período e do carrinho, cascatas e a existência de índice para cada FK; `TripManagementPostgresIT` e
 `PlaceRepositoryPostgresIT` exercitam as rotas e consultas contra o esquema real.
 
 Os testes com H2 criam as tabelas a partir das entidades e usam `NON_KEYWORDS=DAY` na URL, porque `day` é
@@ -220,19 +279,31 @@ palavra reservada no H2 (no PostgreSQL não é). Eles não executam os triggers 
 
 ## Diagrama de relacionamentos
 
+Os arquivos `tripshare_erd.png`/`.svg` retratam apenas a V1. O diagrama abaixo é a referência atual.
+
 ```mermaid
 erDiagram
     auth ||--o| users : identifies
+    users ||--o{ terms_acceptances : accepts
     users ||--o{ trips : owns
+    places |o--o{ trips : "destination of"
+    trips ||--o{ trip_interests : prefers
+    interests ||--o{ trip_interests : "chosen in"
+    interests |o--o{ places : classifies
+    places ||--o{ place_opening_hours : opens
     trips ||--o{ itineraries : has
     places |o--o{ itineraries : locates
     itineraries ||--o{ itinerary_days : "divided into"
-    itinerary_days ||--o{ activities : contains
+    itinerary_days ||--o{ activities : schedules
     places |o--o{ activities : references
+    trips ||--o{ cart_items : "global cart"
+    itinerary_days |o--o{ cart_items : "day cart"
+    places |o--o{ cart_items : references
 
     trips {
         uuid id PK
         uuid user_id FK
+        uuid destination_place_id FK "nullable"
         varchar name
         varchar origin
         date start_date
@@ -243,7 +314,6 @@ erDiagram
         uuid trip_id FK
         uuid place_id FK "nullable"
         varchar name
-        text description
         date start_date
         date end_date
     }
@@ -251,27 +321,44 @@ erDiagram
         uuid id PK
         uuid itinerary_id FK
         date day
+        time departure_time
+        time return_time
     }
     activities {
         uuid id PK
         uuid itinerary_day_id FK
         uuid place_id FK "nullable"
         varchar name
-        text description
         time starts_at
-        time ends_at
-        numeric latitude
-        numeric longitude
+        smallint duration_minutes
+        smallint travel_minutes "nullable"
+        boolean estimate_pending
+        text time_constraint
+    }
+    cart_items {
+        uuid id PK
+        uuid trip_id FK
+        uuid itinerary_day_id FK "nullable"
+        uuid place_id FK "nullable"
+        varchar name
+        smallint duration_minutes
+        text time_constraint
+    }
+    places {
+        uuid id PK
+        text name
+        text category "nullable"
+        varchar interest_code FK "nullable"
+        smallint estimated_duration_minutes "nullable"
+        smallint price_level "nullable"
     }
 ```
 
 ## Fora do esquema atual
 
-Foram removidos e serão remodelados quando houver API para eles: destinos como catálogo próprio,
-categorias e preferências de viagem, ritmos e meios de transporte, horários e imagens de locais,
-trechos entre atividades, publicação/visibilidade, cópia de roteiros, curtidas, votos, notas,
-favoritos, comentários, imagens de roteiros, seguidores, notificações, denúncias, moderação,
-projeções públicas e ranking. Os requisitos correspondentes (por exemplo RF-006 a RF-012 da
-[especificação](especificacao-do-projeto.md)) não têm suporte no banco no momento.
+Publicação, compartilhamento, avaliações, favoritos, comentários, seguidores, moderação e ranking foram
+removidos na remodelação e estão fora do escopo atual do produto. Rotas e trechos entre atividades
+(geometria do deslocamento) também não são armazenados: o RF-11 só exige o tempo estimado
+(`activities.travel_minutes`).
 
 O dicionário completo de colunas, tipos, valores padrão e constraints está em [database-dictionary.md](database-dictionary.md).

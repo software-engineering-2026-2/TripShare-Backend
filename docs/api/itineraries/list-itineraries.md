@@ -1,6 +1,6 @@
 # Listar itinerários
 
-`GET /trips/{id}/itineraries` · `operationId: listItineraries`
+`GET /trips/{id}/itineraries` · `operationId: listItineraries` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Lista apenas as paradas de uma viagem própria, com consulta paginada.
 

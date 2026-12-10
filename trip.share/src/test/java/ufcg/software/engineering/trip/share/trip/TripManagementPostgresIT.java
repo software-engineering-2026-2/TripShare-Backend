@@ -149,6 +149,8 @@ class TripManagementPostgresIT {
         assertThat(count("SELECT count(*) FROM itineraries")).isZero();
         assertThat(count("SELECT count(*) FROM itinerary_days")).isZero();
         assertThat(count("SELECT count(*) FROM activities")).isZero();
+        assertThat(count("SELECT count(*) FROM cart_items")).isZero();
+        assertThat(count("SELECT count(*) FROM trip_interests")).isZero();
         assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
         assertThat(count("SELECT count(*) FROM users")).isEqualTo(3);
         preview("").andExpect(status().isNotFound());

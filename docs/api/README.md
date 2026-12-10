@@ -1,46 +1,56 @@
 # Referência das rotas
 
-Este diretório documenta as doze operações de viagens e itinerários implementadas em `TripController` e `ItineraryController`. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e à migration atual (`V1__create_schema.sql`), na qual a viagem tem período obrigatório e suas paradas são itinerários.
+Este diretório documenta as dezesseis operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), viagens (`TripController`) e itinerários (`ItineraryController`). Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql` e `V2__model_planning_requirements.sql`), nas quais a viagem tem período obrigatório e suas paradas são itinerários.
 
-| Método | Caminho | Finalidade | Documentação | `operationId` |
-| --- | --- | --- | --- | --- |
-| `GET` | `/trips` | Listar viagens próprias, com paginação. | [Listar viagens](trips/list-trips.md) | `listTrips` |
-| `GET` | `/trips/{id}` | Consultar uma viagem própria sem incorporar coleções. | [Consultar viagem](trips/get-trip.md) | `getTrip` |
-| `POST` | `/trips` | Criar uma viagem com nome, origem e período. | [Criar viagem](trips/create-trip.md) | `createTrip` |
-| `PATCH` | `/trips/{id}` | Editar viagem; bloqueia períodos que deixariam itinerários de fora. | [Editar viagem](trips/update-trip.md) | `updateTrip` |
-| `GET` | `/trips/{id}/delete-preview` | Consultar os itinerários afetados pela exclusão. | [Consultar prévia de exclusão](trips/preview-trip-deletion.md) | `previewTripDeletion` |
-| `DELETE` | `/trips/{id}` | Excluir viagem e seu planejamento mediante confirmação. | [Excluir viagem](trips/delete-trip.md) | `deleteTrip` |
-| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelos itinerários e atividades. | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
-| `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
-| `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
-| `GET` | `/trips/{id}/itineraries/{itineraryId}` | Consultar uma parada vinculada à viagem. | [Consultar itinerário](itineraries/get-itinerary.md) | `getItinerary` |
-| `PATCH` | `/trips/{id}/itineraries/{itineraryId}` | Editar parada preservando a viagem e os dias existentes. | [Editar itinerário](itineraries/update-itinerary.md) | `updateItinerary` |
-| `DELETE` | `/trips/{id}/itineraries/{itineraryId}` | Excluir parada e seus filhos com `confirm=true`. | [Excluir itinerário](itineraries/delete-itinerary.md) | `deleteItinerary` |
+Para entender **para que serve** cada rota no produto, consulte o RF correspondente na [especificação](../especificacao-do-projeto.md). A coluna RF abaixo usa os identificadores oficiais `RF-01`–`RF-16`.
+
+| Método | Caminho | Finalidade | RF | Documentação | `operationId` |
+| --- | --- | --- | --- | --- | --- |
+| `POST` | `/auth/register` | Criar o perfil TripShare de uma conta Firebase. | RF-01 | [Cadastrar perfil](auth/register.md) | `registerUser` |
+| `POST` | `/auth/login` | Confirmar o perfil ativo do token e devolvê-lo. | RF-02 | [Entrar](auth/login.md) | `login` |
+| `GET` | `/users/{id}` | Consultar o perfil público (sem e-mail). | RF-03 | [Consultar perfil público](users/get-public-profile.md) | `getPublicProfile` |
+| `PATCH` | `/users/me` | Editar o próprio perfil. | RF-03 | [Editar o próprio perfil](users/update-my-profile.md) | `updateMyProfile` |
+| `GET` | `/trips` | Listar viagens próprias, com paginação. | RF-04 | [Listar viagens](trips/list-trips.md) | `listTrips` |
+| `GET` | `/trips/{id}` | Consultar uma viagem própria sem incorporar coleções. | RF-04 | [Consultar viagem](trips/get-trip.md) | `getTrip` |
+| `POST` | `/trips` | Criar uma viagem com nome, origem e período. | RF-04 | [Criar viagem](trips/create-trip.md) | `createTrip` |
+| `PATCH` | `/trips/{id}` | Editar viagem; bloqueia períodos que deixariam itinerários de fora. | RF-05 | [Editar viagem](trips/update-trip.md) | `updateTrip` |
+| `GET` | `/trips/{id}/delete-preview` | Consultar os itinerários afetados pela exclusão. | RF-05 | [Consultar prévia de exclusão](trips/preview-trip-deletion.md) | `previewTripDeletion` |
+| `DELETE` | `/trips/{id}` | Excluir viagem e seu planejamento mediante confirmação. | RF-05 | [Excluir viagem](trips/delete-trip.md) | `deleteTrip` |
+| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelos itinerários e atividades. | RF-06 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
+| `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | RF-04 | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
+| `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | RF-04 | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
+| `GET` | `/trips/{id}/itineraries/{itineraryId}` | Consultar uma parada vinculada à viagem. | RF-04 | [Consultar itinerário](itineraries/get-itinerary.md) | `getItinerary` |
+| `PATCH` | `/trips/{id}/itineraries/{itineraryId}` | Editar parada preservando a viagem e os dias existentes. | RF-05 | [Editar itinerário](itineraries/update-itinerary.md) | `updateItinerary` |
+| `DELETE` | `/trips/{id}/itineraries/{itineraryId}` | Excluir parada e seus filhos com `confirm=true`. | RF-05 | [Excluir itinerário](itineraries/delete-itinerary.md) | `deleteItinerary` |
+
+Os itinerários são as paradas (destinos) da viagem e os contêineres dos dias. Por isso aparecem como suporte ao RF-04 (destino) e ao RF-05 (edição e exclusão do planejamento).
+
+**Ainda sem rota:** dias e atividades (RF-12, RF-13), Feed Explorar e detalhes de locais externos (RF-06, RF-07), carrinho e restrições (RF-08–RF-10), geração de roteiro (RF-11) e preferências (RF-16); as tabelas desses RFs já existem desde a V2. Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
 
 ## Como consultar
 
 - [Convenções](conventions.md): autenticação, formatos, paginação, erros compartilhados e preparação dos exemplos.
-- [OpenAPI](../openapi.yaml): contrato estruturado de entradas, saídas e exemplos dessas operações. Os `operationId` identificam as operações no contrato; não precisam coincidir com o nome do método Java.
-- [Autenticação](../auth.md) e [README do projeto](../../README.md#api): fluxo Firebase e contratos de autenticação e perfis, fora do escopo deste catálogo de viagens.
+- [OpenAPI](../openapi.yaml): contrato estruturado de entradas, saídas e exemplos das dezesseis operações. Os `operationId` identificam as operações no contrato e não precisam coincidir com o nome do método Java.
+- [Autenticação](../auth.md): fluxo Firebase + Spring Security, comum a todas as rotas.
 - [Guia do banco](../database.md) e [dicionário](../database-dictionary.md): modelo `trips → itineraries → itinerary_days → activities`, regras de período e cascatas. A fonte de verdade é a [migration](../../trip.share/src/main/resources/db/migration).
 
 Os exemplos usam identificadores ilustrativos. Substitua-os por registros do seu ambiente e envie um ID token real do Firebase; os tokens simulados dos testes não autenticam na aplicação normal.
 
 ## Manutenção
 
-Antes de alterar uma operação, leia sua página, o contrato OpenAPI e os testes vinculados. Atualize os três no mesmo PR quando houver mudança de comportamento. Uma alteração apenas editorial não exige modificar testes de aplicação.
+Antes de alterar uma operação, leia sua página, o contrato OpenAPI e os testes vinculados. Atualize os três no mesmo PR quando houver mudança de comportamento, junto com o bloco "Situação no backend" do RF na especificação. Uma alteração apenas editorial não exige modificar testes de aplicação.
 
-Mantenha método, caminho e `operationId` consistentes entre o índice e o OpenAPI. O OpenAPI concentra os schemas; as páginas explicam o comportamento e repetem somente os detalhes necessários à leitura da operação. As tabelas Markdown são mantidas manualmente, portanto mudanças de campos também precisam ser refletidas nelas.
+Mantenha método, caminho, RF e `operationId` consistentes entre o índice, as páginas e o OpenAPI. O OpenAPI concentra os schemas; as páginas explicam o comportamento e repetem somente os detalhes necessários à leitura da operação. As tabelas Markdown são mantidas manualmente, portanto mudanças de campos também precisam ser refletidas nelas.
 
-Documente comportamento implementado separadamente de limitações e propostas. Preserve os identificadores e mensagens literais da API, mesmo quando estiverem em inglês. Requisitos da especificação inicial (`RF-001`–`RF-012`) e do documento referenciado pelo guia do banco (`RF-01`–`RF-32`) têm numerações diferentes.
+Documente o comportamento implementado separadamente de limitações e propostas. Preserve os identificadores e as mensagens literais da API, mesmo quando estiverem em inglês.
 
 ## Verificação disponível
 
 Execute a partir de `trip.share/`, com Java 17 e as dependências Maven disponíveis:
 
 ```bash
-./mvnw -Dtest=TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,ItineraryApiTest test
-./mvnw -Pdatabase-it -Dit.test=TripManagementPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT verify
+./mvnw -Dtest=AuthApiTest,UserApiTest,UserProfileApiTest,TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,ItineraryApiTest test
+./mvnw -Pdatabase-it -Dit.test=AuthPostgresIT,TripManagementPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT verify
 ```
 
 O segundo comando usa Docker/Testcontainers e PostgreSQL para verificar a migration, cascatas, triggers e transações. Os testes com H2 não substituem essa cobertura. Esses testes não validam automaticamente o OpenAPI; ao editar a documentação, verifique também a sintaxe, os `$ref`, os exemplos e os links locais.

@@ -3,6 +3,8 @@
 O TripShare usa o Firebase Authentication para autenticar o usuário e o Spring Security para validar sua identidade a cada requisição. Para concluir o login no TripShare, o usuário precisa ter uma conta no Firebase e um perfil cadastrado no PostgreSQL.
 O Firebase gerencia as credenciais de acesso e atribui a cada conta um identificador chamado UID. No PostgreSQL, a tabela users armazena o perfil do usuário, incluindo o e-mail. O campo users.auth_id referencia auth.id, e o campo auth.uuid armazena o UID do Firebase.
 
+Requisitos relacionados: [RF-01](especificacao-do-projeto.md#rf-01--cadastrar-usuário) (cadastro) e [RF-02](especificacao-do-projeto.md#rf-02--autenticar-usuário-e-encerrar-sessão) (login e sessão). Contratos das rotas: [`POST /auth/register`](api/auth/register.md) e [`POST /auth/login`](api/auth/login.md).
+
 ## Fluxo de login
 
 1. O usuário entra pelo frontend. Ele informa e-mail e senha, e o frontend usa o Firebase Authentication para autenticar a conta. Após o login, o frontend obtém o ID token e o UID do usuário.
@@ -27,6 +29,15 @@ Código HTTP	Quando ocorre
 404 Not Found	O token é válido, mas ainda não existe um perfil no TripShare associado ao UID.
 503 Service Unavailable	O serviço de autenticação está indisponível e o backend não consegue validar o token.
 ```
+
+## Fluxo de cadastro
+
+1. O frontend cria a credencial no Firebase (conta Google ou e-mail e senha) e obtém o ID token e o UID.
+2. O frontend chama `POST /auth/register` com o token no cabeçalho `Authorization` e, no corpo, `uuid`, `username`, `name` e, opcionalmente, `phone`, `bio` e `hometown`.
+3. O filtro valida o token, como no login. `AuthService.register(...)` confere se o `uuid` do corpo é igual ao UID do token, exige um e-mail válido **no token** e recusa UID, e-mail ou username já cadastrados (`409`).
+4. Na mesma transação, o serviço grava `auth` (UID) e `users` (perfil com o e-mail do token, `role = USER` e `status = ACTIVE`) e responde `201 Created` com o perfil. `email`, `role` e `status` enviados pelo cliente são ignorados.
+
+Um usuário autenticado no Firebase sem perfil recebe `404` no login. O frontend deve então levá-lo à conclusão do cadastro (fluxo alternativo 3 do RF-02). Logout e redefinição de senha são feitos pelo Firebase no frontend; o backend não guarda sessão.
 
 ## Fluxo de Autenticação no código
 

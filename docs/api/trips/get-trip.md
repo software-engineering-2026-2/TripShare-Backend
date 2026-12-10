@@ -1,6 +1,6 @@
 # Consultar viagem
 
-`GET /trips/{id}` · `operationId: getTrip`
+`GET /trips/{id}` · `operationId: getTrip` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Recupera os dados persistidos de uma viagem própria, sem coleções de planejamento.
 

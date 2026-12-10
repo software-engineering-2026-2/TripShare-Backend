@@ -1,6 +1,6 @@
 # Consultar prévia de exclusão
 
-`GET /trips/{id}/delete-preview` · `operationId: previewTripDeletion`
+`GET /trips/{id}/delete-preview` · `operationId: previewTripDeletion` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
 Lista os itinerários (paradas) da viagem com a quantidade de dias e de atividades de cada um, para apresentar o impacto antes da exclusão.
 

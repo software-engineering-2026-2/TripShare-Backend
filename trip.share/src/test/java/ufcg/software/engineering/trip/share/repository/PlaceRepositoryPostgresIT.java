@@ -84,8 +84,8 @@ class PlaceRepositoryPostgresIT {
                 ON CONFLICT (itinerary_id, day) DO NOTHING
                 """, itinerary);
         sql("""
-                INSERT INTO activities(itinerary_day_id, place_id, name)
-                SELECT id, ?2, 'Visit' FROM itinerary_days WHERE itinerary_id = ?1
+                INSERT INTO activities(itinerary_day_id, place_id, name, starts_at, duration_minutes)
+                SELECT id, ?2, 'Visit', '10:00', 60 FROM itinerary_days WHERE itinerary_id = ?1
                 """, itinerary, place.getId());
     }
 

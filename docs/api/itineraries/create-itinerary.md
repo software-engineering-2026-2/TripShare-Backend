@@ -1,6 +1,6 @@
 # Criar itinerário
 
-`POST /trips/{id}/itineraries` · `operationId: createItinerary`
+`POST /trips/{id}/itineraries` · `operationId: createItinerary` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
 Cria uma parada manual na viagem, com local do catálogo opcional e sem gerar dias ou atividades.
 
