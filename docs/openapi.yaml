@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: TripShare — API do backend
-  version: '2.1'
+  version: '2.2'
   description: |
-    Contrato das dezesseis operações implementadas: cadastro e login (AuthController),
-    perfis (UserController), viagens (TripController) e itinerários (ItineraryController),
+    Contrato das vinte operações implementadas: cadastro e login (AuthController),
+    perfis (UserController), viagens (TripController), paradas (ItineraryController) e roteiros diários,
     com consultas paginadas e autorização por proprietário.
     As descrições estão em português; campos, enums e mensagens literais preservam a API.
     Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções, e
@@ -12,12 +12,15 @@ info:
     A versão 2.0 acompanhou a remodelação do banco: a viagem não tem mais destino próprio
     (as paradas são itinerários) e as datas são obrigatórias. A versão 2.1 incluiu as consultas
     de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
+    A versão 2.2 inclui os roteiros diários e seu salvamento manual.
 servers:
   - url: http://localhost:8080
     description: Ambiente local padrão; substitua pela URL do seu ambiente.
 tags:
   - name: Itinerários
-    description: Paradas de viagens próprias; sem APIs de dias ou atividades.
+    description: Paradas de viagens próprias.
+  - name: Roteiros diários
+    description: Dias e atividades agendadas de viagens próprias (RF-12, RF-13).
   - name: Autenticação
     description: Cadastro e login de perfis vinculados a contas Firebase (RF-01, RF-02).
   - name: Usuários
@@ -213,7 +216,7 @@ paths:
         Exige perfil local ativo associado ao UID autenticado. O proprietário é obtido do token.
         startDate e endDate são obrigatórios; datas iguais representam um dia. A duração é
         calculada como o intervalo inclusivo. origin é opcional; vazio ou só espaços é salvo como null.
-        Grava somente trips: nenhum itinerário, dia ou atividade é criado.
+        Cria a viagem e um dia vazio por data do período inclusivo, com saída às 08:00 e retorno às 20:00.
         Repetir a chamada cria outra viagem; não há chave de idempotência nem header Location.
       externalDocs:
         description: Documentação completa de criação.
@@ -320,7 +323,9 @@ paths:
         origin vazio ou só espaços remove a origem; não é possível remover datas.
         Se o serviço identifica itinerários fora do novo período, retorna 409 com conflicts e nada é alterado.
         Triggers de período conhecidos retornam 409 em corridas concorrentes, sem conflicts.
-        Itinerários, dias e atividades nunca são movidos ou removidos por esta operação.
+        Preserva dias em comum e cria os novos com saída às 08:00 e retorno às 20:00.
+        Remove dias vazios com horários padrão e sem item vinculado. Se algum dia retirado
+        tiver planejamento, retorna 409 com dates e preserva o estado anterior.
         Não há If-Match, ETag ou código específico de conflito otimista.
       externalDocs:
         description: Documentação completa de edição.
@@ -366,13 +371,14 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          description: O serviço encontrou itinerários fora do período (com conflicts), ou o banco detectou a violação conhecida (Adjust itineraries outside the new trip period first, sem conflicts).
+          description: Paradas fora do período (conflicts), dias planejados fora do período (dates) ou violação detectada pelo banco.
           content:
             application/json:
               schema:
                 oneOf:
                   - $ref: '#/components/schemas/PeriodConflict'
                   - $ref: '#/components/schemas/DatabasePeriodConflict'
+                  - $ref: '#/components/schemas/PlannedDaysConflict'
               example:
                 status: 409
                 message: 'Cannot change trip period: itineraries fall outside the new period'
@@ -424,10 +430,11 @@ paths:
     get:
       tags: [Viagens]
       operationId: previewTripDeletion
-      summary: Lista os itinerários que a exclusão removerá.
+      summary: Lista as paradas e informa o total de dias, atividades e itens do carrinho afetados.
       description: |
         Exige perfil ativo e propriedade da viagem. Cada item é um itinerário (parada) da viagem,
-        com a quantidade de dias e de atividades que serão removidos junto.
+        com a quantidade de dias e de atividades no seu intervalo. As contagens podem se
+        sobrepor entre paradas. Os totais da viagem incluem dias fora de todas as paradas.
         Ordenação por data inicial, nome e UUID crescentes. Usa REPEATABLE_READ por chamada,
         sem reservar dados para a exclusão ou manter uma fotografia entre páginas.
         Página sem resultados retorna 200, content vazio, totais e last verdadeiro.
@@ -449,8 +456,11 @@ paths:
                     name: Lisboa
                     startDate: '2027-01-10'
                     endDate: '2027-01-12'
-                    dayCount: 2
+                    dayCount: 3
                     activityCount: 5
+                dayCount: 5
+                activityCount: 9
+                cartItemCount: 2
                 page: 0
                 size: 20
                 totalElements: 1
@@ -460,6 +470,134 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/days:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+    get:
+      tags: [Roteiros diários]
+      operationId: listTripDays
+      summary: Lista os dias da viagem e a revisão atual.
+      externalDocs:
+        description: Comportamento e regras da operação.
+        url: api/days/list-days.md
+      responses:
+        '200':
+          description: Revisão do roteiro e dados da operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripDaysResponse'}
+        '400': {description: UUID da viagem inválido.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou recurso referenciado indisponível para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    put:
+      tags: [Roteiros diários]
+      operationId: saveTripDays
+      summary: Salva em conjunto os dias enviados.
+      externalDocs:
+        description: Comportamento e regras da operação.
+        url: api/days/save-days.md
+      description: |
+        Exige a revisão atual. As atividades enviadas substituem a lista de cada dia
+        incluído no comando. Para mover uma atividade, inclua origem e destino.
+        Avisos exigem repetir o mesmo comando com a confirmação devolvida.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SaveTripDaysRequest'}
+      responses:
+        '200':
+          description: Revisão do roteiro e dados da operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SavedTripDays'}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou recurso referenciado indisponível para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: Revisão desatualizada ou avisos que exigem confirmação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripDaysConflict'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/days/{dayId}:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+      - $ref: '#/components/parameters/dayId'
+    get:
+      tags: [Roteiros diários]
+      operationId: getTripDay
+      summary: Consulta o roteiro de um dia.
+      externalDocs:
+        description: Comportamento e regras da operação.
+        url: api/days/get-day.md
+      responses:
+        '200':
+          description: Revisão do roteiro e dados da operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripDayResponse'}
+        '400': {description: UUID da viagem ou do dia inválido.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou recurso referenciado indisponível para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/days/{dayId}/activities:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+      - $ref: '#/components/parameters/dayId'
+    delete:
+      tags: [Roteiros diários]
+      operationId: clearTripDay
+      summary: Limpa as atividades de um dia.
+      externalDocs:
+        description: Comportamento e regras da operação.
+        url: api/days/clear-day.md
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          schema: {type: boolean, enum: [true]}
+        - name: revision
+          in: query
+          required: true
+          schema: {type: integer, format: int64, minimum: 0}
+      responses:
+        '204':
+          description: Atividades removidas e janela do dia preservada.
+        '400': {description: Confirmação ou revisão ausente ou inválida, ou UUID inválido.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou recurso referenciado indisponível para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '409':
+          description: Revisão desatualizada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripDaysConflict'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/places:
@@ -722,8 +860,8 @@ paths:
           $ref: '#/components/responses/ItineraryPeriodConflict'
       description: 'Exige perfil ativo e propriedade da viagem. Campos ausentes/nulos preservam valores; {} é aceito.
         Nome/descrição com trim; descrição vazia limpa para null. placeId não nulo substitui por local existente;
-        não é possível desvincular com null. Viagem imutável. Datas efetivas devem estar na viagem e conter dias persistidos:
-        conflitos 409 sem remoção de filhos. Transacional, sem ETag/If-Match.'
+        não é possível desvincular com null. Viagem imutável. Datas efetivas devem estar na viagem.
+        preserva o roteiro diário. Operação transacional.'
       requestBody:
         required: true
         content:
@@ -736,7 +874,7 @@ paths:
       tags:
         - Itinerários
       operationId: deleteItinerary
-      summary: Exclui uma parada e seus filhos mediante confirmação.
+      summary: Exclui uma parada mediante confirmação.
       externalDocs:
         description: Documentação completa da operação.
         url: api/itineraries/delete-itinerary.md
@@ -761,9 +899,9 @@ paths:
                 status: 400
                 message: Itinerary deletion requires explicit confirmation
         '204':
-          description: Itinerário, dias e atividades excluídos; sem corpo.
+          description: Parada excluída; sem corpo.
       description: Exige perfil ativo e propriedade da viagem. Autoriza e encontra itinerário antes de verificar confirm=true
-        literal. Exclusão transacional por cascata de dias/atividades existentes; preserva outros itinerários e catálogo.
+        literal. Exclusão transacional da parada; preserva dias, atividades, carrinho, outras paradas e catálogo.
         Não há prévia própria. Repetir após exclusão retorna 404.
       parameters:
         - name: confirm
@@ -782,6 +920,12 @@ components:
       bearerFormat: Firebase ID token
       description: ID token obtido no Firebase; UID precisa estar associado a perfil local ativo.
   parameters:
+    dayId:
+      name: dayId
+      in: path
+      required: true
+      description: UUID do dia da viagem.
+      schema: {type: string, format: uuid}
     itineraryId:
       name: itineraryId
       in: path
@@ -816,7 +960,7 @@ components:
             status: 404
             message: Itinerary not found
     ItineraryPeriodConflict:
-      description: Itinerary period must be inside the trip period para intervalo fora da viagem; Remove itinerary days outside the new itinerary period first para dias persistidos incompatíveis. Nenhuma alteração é confirmada. Triggers conhecidos também retornam 409 em corridas concorrentes.
+      description: Itinerary period must be inside the trip period para intervalo fora da viagem. Nenhuma alteração é confirmada. Triggers conhecidos também retornam 409 em corridas concorrentes.
       content:
         application/json:
           schema:
@@ -1154,6 +1298,16 @@ components:
               description: Itinerários que ficariam fora do novo período, por data inicial, nome e UUID.
               items:
                 $ref: '#/components/schemas/ItineraryConflict'
+    PlannedDaysConflict:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          required: [dates]
+          properties:
+            dates:
+              type: array
+              description: Datas planejadas que ficariam fora do novo período.
+              items: {type: string, format: date}
     ItineraryConflict:
       type: object
       required: [id, name, startDate, endDate]
@@ -1175,8 +1329,11 @@ components:
       allOf:
         - $ref: '#/components/schemas/Pagination'
         - type: object
-          required: [content]
+          required: [content, dayCount, activityCount, cartItemCount]
           properties:
+            dayCount: {type: integer, format: int64, minimum: 0}
+            activityCount: {type: integer, format: int64, minimum: 0}
+            cartItemCount: {type: integer, format: int64, minimum: 0}
             content:
               type: array
               items:
@@ -1189,8 +1346,111 @@ components:
         name: {type: string, description: "Nome do itinerário (parada)."}
         startDate: {type: string, format: date, description: "Início do itinerário."}
         endDate: {type: string, format: date, description: "Término do itinerário."}
-        dayCount: {type: integer, format: int64, minimum: 0, description: "Dias cadastrados no itinerário."}
-        activityCount: {type: integer, format: int64, minimum: 0, description: "Atividades em todos os dias do itinerário."}
+        dayCount: {type: integer, format: int64, minimum: 0, description: "Dias da viagem no período da parada."}
+        activityCount: {type: integer, format: int64, minimum: 0, description: "Atividades nos dias da viagem no período da parada."}
+    TripDaysResponse:
+      type: object
+      required: [revision, days]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        days: {type: array, items: {$ref: '#/components/schemas/TripDaySummary'}}
+    TripDayResponse:
+      type: object
+      required: [revision, day]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        day: {$ref: '#/components/schemas/TripDay'}
+    SavedTripDays:
+      type: object
+      required: [revision, days]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        days: {type: array, items: {$ref: '#/components/schemas/TripDay'}}
+    TripDaySummary:
+      type: object
+      required: [id, date, departureTime, returnTime, activityCount]
+      properties:
+        id: {type: string, format: uuid}
+        date: {type: string, format: date}
+        departureTime: {type: string, example: '08:00:00'}
+        returnTime: {type: string, example: '20:00:00'}
+        activityCount: {type: integer, format: int64, minimum: 0}
+    TripDay:
+      type: object
+      required: [id, date, departureTime, returnTime, activities, warnings]
+      properties:
+        id: {type: string, format: uuid}
+        date: {type: string, format: date}
+        departureTime: {type: string, example: '08:00:00'}
+        returnTime: {type: string, example: '20:00:00'}
+        activities: {type: array, items: {$ref: '#/components/schemas/ScheduledActivity'}}
+        warnings: {type: array, items: {$ref: '#/components/schemas/TripDayWarning'}}
+    TripDayWarning:
+      type: object
+      required: [code, dayId, positions]
+      properties:
+        code: {type: string, enum: [OUTSIDE_DAY_WINDOW, OVERLAP]}
+        dayId: {type: string, format: uuid}
+        positions: {type: array, items: {type: integer, minimum: 0}}
+    TripDaysConflict:
+      type: object
+      required: [status, message, revision, warnings]
+      properties:
+        status: {type: integer, example: 409}
+        message: {type: string}
+        revision: {type: integer, format: int64, minimum: 0}
+        confirmation: {type: string, nullable: true}
+        warnings: {type: array, items: {$ref: '#/components/schemas/TripDayWarning'}}
+    SaveTripDaysRequest:
+      type: object
+      required: [revision, days]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        days: {type: array, minItems: 1, items: {$ref: '#/components/schemas/TripDayEdit'}}
+        returnToCartActivityIds: {type: array, items: {type: string, format: uuid}}
+        confirmation: {type: string}
+    TripDayEdit:
+      type: object
+      required: [dayId, departureTime, returnTime, activities]
+      properties:
+        dayId: {type: string, format: uuid}
+        departureTime: {type: string, example: '08:00:00'}
+        returnTime: {type: string, example: '20:00:00'}
+        activities: {type: array, items: {$ref: '#/components/schemas/TripActivityEdit'}}
+    TripActivityEdit:
+      type: object
+      required: [startsAt, position]
+      properties:
+        activityId: {type: string, format: uuid}
+        placeId: {type: string, format: uuid}
+        cartItemId: {type: string, format: uuid}
+        name: {type: string, maxLength: 160}
+        description: {type: string}
+        latitude: {type: number, minimum: -90, maximum: 90}
+        longitude: {type: number, minimum: -180, maximum: 180}
+        startsAt: {type: string, example: '09:30:00'}
+        durationMinutes: {type: integer, minimum: 1, maximum: 1440}
+        position: {type: integer, minimum: 0}
+    ScheduledActivity:
+      type: object
+      required: [id, name, startsAt, endsAt, durationMinutes, position, locationPending, estimatePending, timeConstraint]
+      properties:
+        id: {type: string, format: uuid}
+        placeId: {type: string, format: uuid, nullable: true}
+        name: {type: string}
+        description: {type: string, nullable: true}
+        latitude: {type: number, nullable: true}
+        longitude: {type: number, nullable: true}
+        startsAt: {type: string, example: '09:30:00'}
+        endsAt: {type: string, example: '2027-01-10T10:30:00'}
+        durationMinutes: {type: integer, minimum: 1, maximum: 1440}
+        position: {type: integer, minimum: 0}
+        locationPending: {type: boolean}
+        travelMinutes: {type: integer, nullable: true, minimum: 0}
+        estimatePending: {type: boolean}
+        timeConstraint: {type: string, enum: [FREE, FIXED_START, WINDOW]}
+        constraintStart: {type: string, nullable: true}
+        constraintEnd: {type: string, nullable: true}
     TripPlaces:
       allOf:
         - $ref: '#/components/schemas/Pagination'

@@ -119,8 +119,7 @@ class ItineraryManagementPostgresIT {
                 """).andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Manual"))
                 .andExpect(jsonPath("$.placeId").isEmpty());
         UUID id = jdbc.queryForObject("SELECT id FROM itineraries WHERE name='Manual'", UUID.class);
-        assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=?", id)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(5);
         assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
         edit(id, """
                 {"name":" Edited ","description":" ","placeId":"%s","startDate":"2030-01-11","endDate":"2030-01-13"}
@@ -137,37 +136,27 @@ class ItineraryManagementPostgresIT {
     }
 
     @Test
-    void editItinerary_excludingPersistedDays_shouldReturn409AndRollbackAllFields() throws Exception {
-        edit(CITY, """
-                {"name":"Must roll back","description":"Must roll back","placeId":"%s","startDate":"2030-01-11"}
-                """.formatted(PLACE)).andExpect(status().isConflict());
-        edit(CITY, "{\"endDate\":\"2030-01-10\"}").andExpect(status().isConflict());
-        mvc.perform(get(COLLECTION + "/" + CITY).header("Authorization", "Bearer owner")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Demo City"))
-                .andExpect(jsonPath("$.description").value("Museums and city center."))
-                .andExpect(jsonPath("$.placeId").value("30000000-0000-0000-0000-000000000001"))
-                .andExpect(jsonPath("$.startDate").value("2030-01-10")).andExpect(jsonPath("$.endDate").value("2030-01-12"));
-        assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=?", CITY)).isEqualTo(2);
+    void editItinerary_shorteningStop_shouldPreserveTripDaysAndActivities() throws Exception {
+        edit(CITY, "{\"startDate\":\"2030-01-11\"}").andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM itinerary_days WHERE trip_id=?", TRIP)).isEqualTo(5);
         assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
-        assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=? AND day='2030-01-10'", CITY)).isOne();
+        assertThat(count("SELECT count(*) FROM itinerary_days WHERE trip_id=? AND day='2030-01-10'", TRIP)).isOne();
     }
 
     @Test
-    void deleteItinerary_confirmed_shouldCascadeAndPreserveSiblingTripAndPlaces() throws Exception {
+    void deleteItinerary_confirmed_shouldPreservePlanningAndPlaces() throws Exception {
         for (String query : new String[]{"", "?confirm=false", "?confirm=TRUE"}) {
             mvc.perform(delete(COLLECTION + "/" + CITY + query).header("Authorization", "Bearer owner"))
                     .andExpect(status().isBadRequest());
             assertThat(count("SELECT count(*) FROM itineraries")).isEqualTo(2);
-            assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
+            assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(5);
             assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
         }
         mvc.perform(delete(COLLECTION + "/" + CITY + "?confirm=true").header("Authorization", "Bearer owner"))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         assertThat(count("SELECT count(*) FROM itineraries WHERE id=?", CITY)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=?", CITY)).isZero();
         assertThat(count("SELECT count(*) FROM itineraries WHERE id=?", BEACH)).isOne();
-        assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=?", BEACH)).isOne();
-        assertThat(count("SELECT count(*) FROM activities")).isOne();
+        assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
         assertThat(count("SELECT count(*) FROM activities WHERE name='Beach day'")).isOne();
         assertThat(count("SELECT count(*) FROM trips WHERE id=?", TRIP)).isOne();
         assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
@@ -185,11 +174,11 @@ class ItineraryManagementPostgresIT {
             mvc.perform(delete(COLLECTION + "/" + CITY + "?confirm=true").header("Authorization", "Bearer owner"))
                     .andExpect(status().isInternalServerError());
             assertThat(count("SELECT count(*) FROM itineraries WHERE id=?", CITY)).isOne();
-            assertThat(count("SELECT count(*) FROM itinerary_days WHERE itinerary_id=?", CITY)).isEqualTo(2);
+            assertThat(count("SELECT count(*) FROM itinerary_days WHERE trip_id=?", TRIP)).isEqualTo(5);
             assertThat(count("""
                     SELECT count(*) FROM activities a JOIN itinerary_days d ON d.id=a.itinerary_day_id
-                    WHERE d.itinerary_id=?
-                    """, CITY)).isEqualTo(2);
+                    WHERE d.trip_id=?
+                    """, TRIP)).isEqualTo(3);
             assertThat(count("SELECT count(*) FROM itineraries WHERE id=?", BEACH)).isOne();
             assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
             assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
@@ -203,9 +192,6 @@ class ItineraryManagementPostgresIT {
         assertThatThrownBy(() -> jdbc.update("UPDATE itineraries SET start_date='2030-01-09' WHERE id=?", CITY))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("Itinerary period must be inside the trip period");
-        assertThatThrownBy(() -> jdbc.update("UPDATE itineraries SET start_date='2030-01-11' WHERE id=?", CITY))
-                .isInstanceOf(DataIntegrityViolationException.class)
-                .hasMessageContaining("Remove itinerary days outside the new itinerary period first");
         assertThatThrownBy(() -> jdbc.update("UPDATE trips SET end_date='2030-01-13' WHERE id=?", TRIP))
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("Adjust itineraries outside the new trip period first");
@@ -213,7 +199,7 @@ class ItineraryManagementPostgresIT {
                 .isEqualTo(LocalDate.of(2030, 1, 10));
         assertThat(jdbc.queryForObject("SELECT end_date FROM trips WHERE id=?", LocalDate.class, TRIP))
                 .isEqualTo(LocalDate.of(2030, 1, 14));
-        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(5);
     }
 
     @ParameterizedTest
@@ -237,6 +223,7 @@ class ItineraryManagementPostgresIT {
                                 VALUES ('%s','Concurrent stop','2030-01-14','2030-01-14')
                                 """.formatted(TRIP));
                     } else {
+                        statement.executeUpdate("DELETE FROM itinerary_days WHERE day='2030-01-14' AND trip_id='" + TRIP + "'");
                         statement.executeUpdate("UPDATE trips SET end_date='2030-01-13' WHERE id='" + TRIP + "'");
                     }
                 }
@@ -270,8 +257,8 @@ class ItineraryManagementPostgresIT {
                 SELECT count(*) FROM itineraries i JOIN trips t ON t.id=i.trip_id
                 WHERE i.start_date<t.start_date OR i.end_date>t.end_date
                 """)).isZero();
-        assertThat(count("SELECT count(*) FROM itinerary_days")).isZero();
-        assertThat(count("SELECT count(*) FROM activities")).isZero();
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(createFirst ? 5 : 4);
+        assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
     }
 
     private void awaitBlockedRequest(int blocker, Future<?> request) throws Exception {

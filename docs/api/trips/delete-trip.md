@@ -62,7 +62,7 @@ A remoção de `trips` aciona as cascatas das chaves estrangeiras (`ON DELETE CA
 | Dados | Efeito |
 | --- | --- |
 | `itineraries` da viagem | Excluídos. |
-| `itinerary_days` desses itinerários | Excluídos. |
+| `itinerary_days` da viagem | Excluídos. |
 | `activities` desses dias | Excluídas. |
 | `cart_items` da viagem (carrinho global e dos dias) | Excluídos. |
 | `trip_interests` (preferências da viagem) | Excluídas. |
