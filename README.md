@@ -60,6 +60,19 @@ A API sobe em `http://localhost:8080`.
 
 ## Build e testes
 
+### IntelliJ IDEA e Lombok
+
+Importe `trip.share/pom.xml` como projeto Maven. Em `Settings > Plugins`, instale ou habilite
+o plugin **Lombok** ([Marketplace](https://plugins.jetbrains.com/plugin/6317-lombok));
+**Lombok Builder Helper** é outro plugin e não fornece o reconhecimento dos getters e construtores.
+Em `Settings > Build, Execution, Deployment > Compiler > Annotation Processors`, mantenha
+`Enable annotation processing` habilitado. O `pom.xml` configura a mesma versão do processador
+para os fontes principais e os testes.
+
+Após alterar a configuração, use `Reload All Maven Projects` e reinicie a IDE se ela solicitar.
+
+### Maven
+
 ```bash
 cd trip.share
 ./mvnw clean verify

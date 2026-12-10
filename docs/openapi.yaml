@@ -3,7 +3,7 @@ info:
   title: TripShare — Rotas de viagens
   version: '2.0'
   description: |
-    Contrato das cinco operações de viagens implementadas no TripController.
+    Contrato de gerenciamento de viagens e itinerários, com consultas paginadas e autorização por proprietário.
     Autenticação e perfis possuem documentação separada e não estão incluídos neste arquivo.
     As descrições estão em português; campos, enums e mensagens literais preservam a API.
     Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções.
@@ -13,12 +13,62 @@ servers:
   - url: http://localhost:8080
     description: Ambiente local padrão; substitua pela URL do seu ambiente.
 tags:
+  - name: Itinerários
+    description: Paradas de viagens próprias; sem APIs de dias ou atividades.
   - name: Viagens
     description: Criação, edição, exclusão e consultas autorizadas pelo proprietário.
 security:
   - firebaseBearer: []
 paths:
   /trips:
+    get:
+      tags:
+      - Viagens
+      operationId: listTrips
+      summary: Lista somente viagens próprias.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/trips/list-trips.md
+      responses:
+        '200':
+          description: Lista somente viagens próprias.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TripPage'
+              example:
+                content:
+                - id: 40000000-0000-0000-0000-000000000001
+                  userId: 10000000-0000-0000-0000-000000000001
+                  name: Europa 2027
+                  origin: Campina Grande
+                  startDate: '2027-01-10'
+                  endDate: '2027-01-14'
+                  durationDays: 5
+                  createdAt: '2026-11-17T12:00:00Z'
+                  updatedAt: '2026-11-17T12:00:00Z'
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+                last: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/InvalidPagination'
+      parameters:
+      - $ref: '#/components/parameters/page'
+      - $ref: '#/components/parameters/size'
+      description: Exige perfil ativo. Ordenação fixa por startDate decrescente e id crescente. Página vazia retorna
+        200 com totais. Não inclui itinerários, dias ou atividades. Consulta somente de leitura.
     post:
       tags: [Viagens]
       operationId: createTrip
@@ -79,6 +129,49 @@ paths:
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}:
+    get:
+      tags:
+      - Viagens
+      operationId: getTrip
+      summary: Consulta uma viagem própria.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/trips/get-trip.md
+      responses:
+        '200':
+          description: Consulta uma viagem própria.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trip'
+              example:
+                id: 40000000-0000-0000-0000-000000000001
+                userId: 10000000-0000-0000-0000-000000000001
+                name: Europa 2027
+                origin: Campina Grande
+                startDate: '2027-01-10'
+                endDate: '2027-01-14'
+                durationDays: 5
+                createdAt: '2026-11-17T12:00:00Z'
+                updatedAt: '2026-11-17T12:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: UUID inválido no caminho; corpo definido pelo framework.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestBody'
+      description: Exige perfil ativo e propriedade, inclusive para ADMIN. Retorna os campos de criação/edição e duração
+        inclusiva, sem coleções de itinerários, dias ou atividades. Consulta somente de leitura.
     parameters:
       - $ref: '#/components/parameters/tripId'
     patch:
@@ -89,7 +182,8 @@ paths:
         Exige perfil ativo e propriedade da viagem. Campos ausentes ou nulos preservam os valores;
         um objeto vazio é aceito. Uma nova data combina com a outra já existente.
         origin vazio ou só espaços remove a origem; não é possível remover datas.
-        Se o novo período deixar itinerários fora dele, retorna 409 com conflicts e nada é alterado.
+        Se o serviço identifica itinerários fora do novo período, retorna 409 com conflicts e nada é alterado.
+        Triggers de período conhecidos retornam 409 em corridas concorrentes, sem conflicts.
         Itinerários, dias e atividades nunca são movidos ou removidos por esta operação.
         Não há If-Match, ETag ou código específico de conflito otimista.
       externalDocs:
@@ -136,10 +230,13 @@ paths:
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
         '409':
-          description: O novo período deixaria itinerários da viagem fora dele.
+          description: O serviço encontrou itinerários fora do período (com conflicts), ou o banco detectou a violação conhecida (Adjust itineraries outside the new trip period first, sem conflicts).
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/PeriodConflict'}
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PeriodConflict'
+                  - $ref: '#/components/schemas/DatabasePeriodConflict'
               example:
                 status: 409
                 message: 'Cannot change trip period: itineraries fall outside the new period'
@@ -279,6 +376,268 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/itineraries:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+    post:
+      tags:
+        - Itinerários
+      operationId: createItinerary
+      summary: Cria uma parada na viagem.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/itineraries/create-itinerary.md
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: User profile not found para perfil ausente; Trip not found para viagem ausente; Place not found
+            para local informado inexistente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: 404
+                message: Place not found
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: Invalid request body para JSON/DTO inválido; End date cannot be before start date para intervalo
+            invertido; UUID malformado gera corpo do framework.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestBody'
+        '201':
+          description: Cria uma parada na viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Itinerary'
+              example:
+                id: 60000000-0000-0000-0000-000000000001
+                tripId: 40000000-0000-0000-0000-000000000001
+                name: Lisboa
+                description: null
+                placeId: null
+                startDate: '2027-01-10'
+                endDate: '2027-01-12'
+        '409':
+          description: Itinerary period must be inside the trip period para intervalo fora da viagem, inclusive violação
+            conhecida do trigger em corrida concorrente. Transação revertida.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: 409
+                message: Itinerary period must be inside the trip period
+      description: Exige perfil ativo e propriedade da viagem. Período inclusivo contido na viagem; sobreposição entre
+        paradas permitida. Local opcional precisa existir no catálogo; nenhuma chamada externa. Cria somente itinerário,
+        sem dias/atividades. Transacional. Repetir cria outra parada. Sem Location.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateItineraryRequest'
+            example:
+              name: Lisboa
+              startDate: '2027-01-10'
+              endDate: '2027-01-12'
+    get:
+      tags:
+        - Itinerários
+      operationId: listItineraries
+      summary: Lista as paradas da viagem.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/itineraries/list-itineraries.md
+      responses:
+        '200':
+          description: Lista as paradas da viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItineraryPage'
+              example:
+                content:
+                  - id: 60000000-0000-0000-0000-000000000001
+                    tripId: 40000000-0000-0000-0000-000000000001
+                    name: Lisboa
+                    description: null
+                    placeId: null
+                    startDate: '2027-01-10'
+                    endDate: '2027-01-12'
+                page: 0
+                size: 20
+                totalElements: 1
+                totalPages: 1
+                last: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/InvalidPagination'
+      parameters:
+        - $ref: '#/components/parameters/page'
+        - $ref: '#/components/parameters/size'
+      description: Exige perfil ativo e propriedade da viagem, inclusive para ADMIN. Ordena startDate, name e id crescentes.
+        Somente itinerários desta viagem, sem dias/atividades. Página vazia retorna 200 com totais. Leitura sem efeitos
+        colaterais. Usa REPEATABLE_READ por chamada, sem manter fotografia entre páginas.
+  /trips/{id}/itineraries/{itineraryId}:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+      - $ref: '#/components/parameters/itineraryId'
+    get:
+      tags:
+        - Itinerários
+      operationId: getItinerary
+      summary: Consulta uma parada da viagem.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/itineraries/get-itinerary.md
+      responses:
+        '200':
+          description: Consulta uma parada da viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Itinerary'
+              example:
+                id: 60000000-0000-0000-0000-000000000001
+                tripId: 40000000-0000-0000-0000-000000000001
+                name: Lisboa
+                description: null
+                placeId: null
+                startDate: '2027-01-10'
+                endDate: '2027-01-12'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ItineraryNotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: UUID inválido no caminho; corpo definido pelo framework.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestBody'
+      description: Exige perfil ativo e propriedade da viagem, inclusive para ADMIN. Busca itinerário por id e tripId
+        após autorizar a viagem; vínculo incompatível retorna 404. Não inclui dias/atividades. Somente leitura.
+    patch:
+      tags:
+        - Itinerários
+      operationId: updateItinerary
+      summary: Edita uma parada da viagem.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/itineraries/update-itinerary.md
+      responses:
+        '200':
+          description: Edita uma parada da viagem.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Itinerary'
+              example:
+                id: 60000000-0000-0000-0000-000000000001
+                tripId: 40000000-0000-0000-0000-000000000001
+                name: Lisboa
+                description: null
+                placeId: null
+                startDate: '2027-01-10'
+                endDate: '2027-01-12'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ItineraryNotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: Invalid request body para JSON/DTO inválido; End date cannot be before start date para intervalo
+            invertido; UUID malformado gera corpo do framework.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestBody'
+        '409':
+          $ref: '#/components/responses/ItineraryPeriodConflict'
+      description: 'Exige perfil ativo e propriedade da viagem. Campos ausentes/nulos preservam valores; {} é aceito.
+        Nome/descrição com trim; descrição vazia limpa para null. placeId não nulo substitui por local existente;
+        não é possível desvincular com null. Viagem imutável. Datas efetivas devem estar na viagem e conter dias persistidos:
+        conflitos 409 sem remoção de filhos. Transacional, sem ETag/If-Match.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateItineraryRequest'
+            example:
+              description: ''
+    delete:
+      tags:
+        - Itinerários
+      operationId: deleteItinerary
+      summary: Exclui uma parada e seus filhos mediante confirmação.
+      externalDocs:
+        description: Documentação completa da operação.
+        url: api/itineraries/delete-itinerary.md
+      responses:
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/ItineraryNotFound'
+        '500':
+          $ref: '#/components/responses/DatabaseFailure'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          description: Itinerary deletion requires explicit confirmation; UUID inválido gera erro do framework.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BadRequestBody'
+              example:
+                status: 400
+                message: Itinerary deletion requires explicit confirmation
+        '204':
+          description: Itinerário, dias e atividades excluídos; sem corpo.
+      description: Exige perfil ativo e propriedade da viagem. Autoriza e encontra itinerário antes de verificar confirm=true
+        literal. Exclusão transacional por cascata de dias/atividades existentes; preserva outros itinerários e catálogo.
+        Não há prévia própria. Repetir após exclusão retorna 404.
+      parameters:
+        - name: confirm
+          in: query
+          required: true
+          description: Somente true literal; ausência, TRUE, false, 1 ou vazio retornam 400.
+          schema:
+            type: string
+            enum:
+              - 'true'
 components:
   securitySchemes:
     firebaseBearer:
@@ -287,6 +646,12 @@ components:
       bearerFormat: Firebase ID token
       description: ID token obtido no Firebase; UID precisa estar associado a perfil local ativo.
   parameters:
+    itineraryId:
+      name: itineraryId
+      in: path
+      required: true
+      description: UUID do itinerário vinculado à viagem autorizada.
+      schema: {type: string, format: uuid}
     tripId:
       name: id
       in: path
@@ -305,6 +670,21 @@ components:
       description: Quantidade solicitada; ausente ou vazia usa 20. Valores acima de 100 são aceitos e ajustados para 100.
       schema: {type: integer, format: int32, minimum: 1, default: 20}
   responses:
+    ItineraryNotFound:
+      description: User profile not found, Trip not found, Itinerary not found (ausente ou de outra viagem). Na edição, também Place not found para local enviado inexistente.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 404
+            message: Itinerary not found
+    ItineraryPeriodConflict:
+      description: Itinerary period must be inside the trip period para intervalo fora da viagem; Remove itinerary days outside the new itinerary period first para dias persistidos incompatíveis. Nenhuma alteração é confirmada. Triggers conhecidos também retornam 409 em corridas concorrentes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     InvalidPagination:
       description: Invalid pagination parameters para page negativo ou size menor que 1; UUID e inteiros não conversíveis geram erros do framework.
       content:
@@ -354,6 +734,136 @@ components:
             autenticacao:
               value: {status: 503, message: Firebase authentication unavailable}
   schemas:
+    DatabasePeriodConflict:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            message:
+              type: string
+              enum:
+                - Adjust itineraries outside the new trip period first
+    CreateItineraryRequest:
+      type: object
+      required:
+        - name
+        - startDate
+        - endDate
+      description: Período inclusivo dentro da viagem; fim igual ou posterior ao início. Campos desconhecidos ignorados.
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          pattern: \S
+          description: Não branco; limite antes de trim().
+        description:
+          type: string
+          nullable: true
+          description: Salva com trim(); vazia vira null.
+        placeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID de lugar existente no catálogo; sem importação externa.
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    UpdateItineraryRequest:
+      type: object
+      description: Campos opcionais; null preserva valor. {} aceito. Descrição vazia limpa; placeId null preserva vínculo,
+        sem opção de removê-lo. tripId não é editável.
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          pattern: \S
+          description: Não branco; limite antes de trim(). O DTO usa (?s).*\S.* e aceita quebras de linha quando existe
+            conteúdo não branco.
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          description: Salva com trim(); vazia vira null.
+        placeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID de lugar existente no catálogo; sem importação externa.
+        startDate:
+          type: string
+          format: date
+          nullable: true
+        endDate:
+          type: string
+          format: date
+          nullable: true
+    Itinerary:
+      type: object
+      required:
+        - id
+        - tripId
+        - name
+        - description
+        - placeId
+        - startDate
+        - endDate
+      properties:
+        id:
+          type: string
+          format: uuid
+        tripId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+          pattern: \S
+          description: Não branco; limite antes de trim().
+        description:
+          type: string
+          nullable: true
+          description: Salva com trim(); vazia vira null.
+        placeId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID de lugar existente no catálogo; sem importação externa.
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+    TripPage:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/Trip'
+            totalPages:
+              type: integer
+              format: int32
+              minimum: 0
+              description: Quantidade de páginas retornada pelo Spring Data.
+    ItineraryPage:
+      allOf:
+        - $ref: '#/components/schemas/Pagination'
+        - type: object
+          required:
+            - content
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/Itinerary'
     CreateTripRequest:
       type: object
       required: [name, startDate, endDate]

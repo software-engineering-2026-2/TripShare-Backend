@@ -6,9 +6,9 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 
 | Documento | Conteúdo | Quando consultar |
 | --- | --- | --- |
-| [Referência das rotas](api/README.md) | Índice das cinco operações de viagens, com uma página por método e caminho, exemplos, regras, erros e referências de implementação. | Antes de integrar, testar ou modificar uma rota de viagens. |
+| [Referência das rotas](api/README.md) | Índice das doze operações de viagens e itinerários, com uma página por método e caminho, exemplos, regras, erros e referências de implementação. | Antes de integrar, testar ou modificar uma rota de viagens ou itinerários. |
 | [Convenções da API](api/conventions.md) | Autenticação, formatos, paginação, erros compartilhados, transações e preparação dos exemplos. | Ao interpretar o comportamento comum das rotas de viagens. |
-| [OpenAPI de viagens](openapi.yaml) | Contrato estruturado de criação, edição, prévia de exclusão, exclusão e listagem de lugares do destino. | Ao integrar clientes, conferir schemas ou validar exemplos dessas operações. |
+| [OpenAPI de viagens e itinerários](openapi.yaml) | Contrato estruturado de gerenciamento de viagens e itinerários, prévia de exclusão e lugares usados pela viagem. | Ao integrar clientes, conferir schemas ou validar exemplos dessas operações. |
 | [Especificação do projeto](especificacao-do-projeto.md) | Contexto do produto, público, escopo proposto, vocabulário, requisitos iniciais (`RF-001`–`RF-012`), critérios de aceitação propostos, regras e questões em aberto. | Antes de discutir escopo ou alterar comportamento do produto. É uma especificação inicial, não um registro de funcionalidades implementadas. |
 | [Guia do banco](database.md) | PostgreSQL, comandos de operação, Flyway, reset após a remodelação, seeds, modelo de planejamento (`trips → itineraries → itinerary_days → activities`), integridade, exclusão, consultas, testes e diagrama. | Antes de alterar persistência, relacionamentos, consultas ou operações do banco. |
 | [Dicionário de dados](database-dictionary.md) | Referência das tabelas da migration `V1__create_schema.sql`, com tipos, nulabilidade, valores padrão, constraints, índices e triggers. | Para conferir definições de armazenamento e mapeamentos. |

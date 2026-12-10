@@ -1,5 +1,7 @@
 package ufcg.software.engineering.trip.share.exceptions;
 
+import java.sql.SQLException;
+import java.util.Set;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
@@ -41,6 +43,18 @@ public class ApiExceptionHandler {
         };
     }
 
+    @ExceptionHandler(ItineraryException.class)
+    public ResponseEntity<ErrorResponse> itinerary(ItineraryException exception) {
+        return switch (exception.reason()) {
+            case INVALID_PERIOD -> error(HttpStatus.BAD_REQUEST, "End date cannot be before start date");
+            case PERIOD_OUTSIDE_TRIP -> error(HttpStatus.CONFLICT, "Itinerary period must be inside the trip period");
+            case DAYS_OUTSIDE_PERIOD -> error(HttpStatus.CONFLICT, "Remove itinerary days outside the new itinerary period first");
+            case CONFIRMATION_REQUIRED -> error(HttpStatus.BAD_REQUEST, "Itinerary deletion requires explicit confirmation");
+            case ITINERARY_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Itinerary not found");
+            case PLACE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Place not found");
+        };
+    }
+
     @ExceptionHandler(TripPeriodConflictException.class)
     public ResponseEntity<ufcg.software.engineering.trip.share.dto.PeriodConflictResponse> periodConflict(TripPeriodConflictException exception) {
         return ResponseEntity.status(HttpStatus.CONFLICT)
@@ -58,6 +72,10 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> integrity(DataIntegrityViolationException exception) {
+        String periodConflict = knownPeriodConflict(exception);
+        if (periodConflict != null) {
+            return error(HttpStatus.CONFLICT, periodConflict);
+        }
         // Only expected uniqueness races are client conflicts. Other database failures stay server errors.
         Throwable cause = exception;
         while (cause != null) {
@@ -79,6 +97,29 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<ErrorResponse> databaseUnavailable(DataAccessException exception) {
+        String periodConflict = knownPeriodConflict(exception);
+        if (periodConflict != null) {
+            return error(HttpStatus.CONFLICT, periodConflict);
+        }
         return error(HttpStatus.SERVICE_UNAVAILABLE, "Database operation unavailable");
+    }
+
+    private static String knownPeriodConflict(Throwable exception) {
+        Set<String> messages = Set.of(
+                "Itinerary period must be inside the trip period",
+                "Remove itinerary days outside the new itinerary period first",
+                "Adjust itineraries outside the new trip period first");
+        for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && "23514".equals(sqlException.getSQLState())
+                    && sqlException.getMessage() != null) {
+                for (String message : messages) {
+                    if (sqlException.getMessage().lines()
+                            .anyMatch(line -> line.equals(message) || line.equals("ERROR: " + message))) {
+                        return message;
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

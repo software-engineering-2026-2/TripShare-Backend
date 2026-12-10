@@ -114,9 +114,15 @@ Os identificadores abaixo devem permanecer estáveis para permitir referências 
 - O usuário consegue editar as informações e as atividades de um roteiro sobre o qual tenha permissão.
 - As alterações salvas são apresentadas em consultas posteriores.
 
-**A definir:** campos obrigatórios, permissões, exclusão e ciclo de vida do roteiro.
+**Recorte aprovado para a entrega `complete-trip-itinerary-management`:** gerenciamento manual de viagens e itinerários (paradas), incluindo consultas, criação, edição e exclusão. Dias e atividades ficam para outra branch, do RF-02, correspondente ao **RF-002** desta especificação. A parcela de atividades descrita no RF-001 original permanece pendente; esta entrega não representa conclusão integral do RF-001. Não inclui geração automática de roteiro.
+
+O contrato implementado de viagens e itinerários está na [referência das rotas](api/README.md) e no [OpenAPI](openapi.yaml). A autorização exige perfil ativo e propriedade da viagem, inclusive para administradores; períodos são inclusivos e a exclusão exige confirmação explícita.
+
+**A definir:** aspectos do ciclo de vida e permissões que ultrapassem o recorte documentado acima.
 
 ### RF-002 — Organizar atividades por dia
+
+**Planejamento aprovado:** dias e atividades serão tratados em outra branch, identificada como RF-02 no planejamento da entrega. Essa referência corresponde ao RF-002 local; as APIs de viagens e itinerários não criam esses filhos automaticamente.
 
 **Descrição:** permitir distribuir as atividades de um roteiro entre os dias da viagem.
 
