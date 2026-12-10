@@ -25,7 +25,7 @@ Não é possível remover o vínculo de local enviando `null`: ele preserva o va
 
 ## Regras de período
 
-O período efetivo precisa ter fim igual ou posterior ao início, ficar inteiramente dentro da viagem e conter todos os dias já persistidos do itinerário. Os limites são inclusivos. Paradas podem se sobrepor. Nenhum filho é movido, truncado ou removido automaticamente: ajuste os dados existentes antes de reduzir o intervalo. Ampliar o período não gera dias ou atividades.
+O período efetivo precisa ter fim igual ou posterior ao início e ficar inteiramente dentro da viagem. Os limites são inclusivos e as paradas podem se sobrepor. O roteiro pertence à viagem e é preservado ao alterar o período da parada.
 
 ## Exemplo e resposta
 
@@ -70,13 +70,12 @@ A resposta não incorpora dias, atividades ou dados completos do lugar; não inc
 | `404` | `Itinerary not found` | Itinerário ausente ou de outra viagem. |
 | `404` | `Place not found` | Novo local não existe. |
 | `409` | `Itinerary period must be inside the trip period` | Período efetivo fora da viagem. |
-| `409` | `Remove itinerary days outside the new itinerary period first` | Dias existentes ficariam fora do novo período. |
 
 Também se aplicam os [erros compartilhados](../conventions.md#erros-compartilhados): `401` por token ausente/inválido, `403` por perfil suspenso ou viagem alheia, `404` por perfil/viagem ausente e `500`/`503` de infraestrutura. Os erros tratados usam `{status, message}`; erros de conversão do framework não têm esse envelope garantido.
 
 ## Persistência e concorrência
 
-Atualiza somente `itineraries`, em transação. Qualquer conflito reverte as alterações; preserva filhos, viagem e catálogo. Triggers conhecidos de período também retornam `409` em corridas concorrentes; não há lista `conflicts` nessas respostas. Não há `ETag`, `If-Match` ou promessa de detecção de toda edição concorrente. Repetir com os mesmos valores retorna `200`.
+Atualiza somente `itineraries`, em transação. Qualquer conflito reverte as alterações; preserva roteiro, viagem e catálogo. Triggers conhecidos de período também retornam `409` em corridas concorrentes; não há lista `conflicts` nessas respostas. Não há `ETag`, `If-Match` ou promessa de detecção de toda edição concorrente. Repetir com os mesmos valores retorna `200`.
 
 ## Implementação e testes
 

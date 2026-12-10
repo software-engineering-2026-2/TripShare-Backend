@@ -11,7 +11,7 @@ O backend cria, edita e exclui viagens, mas ainda não permite listar as própri
 - Reutilizar identidade Firebase, propriedade da viagem, regras de período e catálogo opcional de locais.
 - Preservar os cinco endpoints de viagens existentes e seus contratos.
 - Documentar e testar as novas operações, incluindo persistência, autorização, conflitos e cascatas.
-- Delimitar esta entrega do RF-001 a viagens e itinerários, conforme decisão do usuário. Dias e atividades ficam para outra branch, do RF-02 (RF-002 na especificação local). A parte de atividades do RF-001 original permanece pendente até essa entrega.
+- Delimitar esta entrega ao gerenciamento de viagens e paradas (RF-04 e RF-05). A montagem manual dos roteiros diários (RF-12) e o gerenciamento de atividades (RF-13) ficam para outra entrega.
 - Não incluir geração automática, APIs de locais externos, mapas ou funcionalidades sociais.
 
 ## Capabilities

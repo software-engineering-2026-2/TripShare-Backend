@@ -2,7 +2,7 @@
 
 `GET /trips/{id}/delete-preview` · `operationId: previewTripDeletion` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
-Lista os itinerários (paradas) da viagem com a quantidade de dias e de atividades de cada um, para apresentar o impacto antes da exclusão.
+Lista as paradas da viagem e informa quantos dias, atividades e itens do carrinho serão excluídos.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: DeletePreview](../../openapi.yaml)
 
@@ -20,7 +20,8 @@ Exige `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, perfil ativo e propriedade
 
 - Ordenação fixa por data inicial, nome e UUID crescentes.
 - A página contém itinerários. `totalElements` conta todos os itinerários da viagem, inclusive os de outras páginas.
-- `dayCount` conta as linhas de `itinerary_days` do itinerário; `activityCount` conta as atividades de todos esses dias.
+- No nível superior, `dayCount`, `activityCount` e `cartItemCount` cobrem toda a viagem, inclusive dias fora das paradas e itens do carrinho global.
+- Dentro de `content`, `dayCount` e `activityCount` contam dias e atividades no intervalo inclusivo da parada. Duas paradas sobrepostas podem contar os mesmos registros.
 - Página além do total ou viagem sem itinerários retorna `200` com `content: []`, totais e `last: true`.
 
 ## Exemplo de chamada
@@ -44,10 +45,13 @@ curl -i "$BASE_URL/trips/$TRIP_ID/delete-preview?page=0&size=20" \
       "name": "Lisboa",
       "startDate": "2027-01-10",
       "endDate": "2027-01-12",
-      "dayCount": 2,
+      "dayCount": 3,
       "activityCount": 5
     }
   ],
+  "dayCount": 5,
+  "activityCount": 9,
+  "cartItemCount": 2,
   "page": 0,
   "size": 20,
   "totalElements": 1,
@@ -61,8 +65,8 @@ curl -i "$BASE_URL/trips/$TRIP_ID/delete-preview?page=0&size=20" \
 | `id` | UUID | Identificador do itinerário afetado. |
 | `name` | String | Nome do itinerário. |
 | `startDate`, `endDate` | Data | Período do itinerário. |
-| `dayCount` | Inteiro de 64 bits | Dias cadastrados no itinerário. |
-| `activityCount` | Inteiro de 64 bits | Atividades em todos os dias do itinerário. |
+| `dayCount` | Inteiro de 64 bits | Dias da viagem no intervalo da parada. |
+| `activityCount` | Inteiro de 64 bits | Atividades em todos os dias da viagem no intervalo da parada. |
 
 Os campos externos são os da [paginação comum](../conventions.md#paginação). Exemplo de viagem sem itinerários:
 
