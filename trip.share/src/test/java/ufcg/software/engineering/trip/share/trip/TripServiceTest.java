@@ -31,6 +31,7 @@ class TripServiceTest {
     @Mock TripRepository trips;
     @Mock UserRepository users;
     @Mock PlaceRepository places;
+    @Mock ItineraryDayRepository days;
     @InjectMocks TripService service;
 
     private final UUID tripId = UUID.randomUUID();
@@ -41,7 +42,8 @@ class TripServiceTest {
         when(user.getId()).thenReturn(UUID.randomUUID());
         when(users.findByAuthUuid(identity.uid())).thenReturn(Optional.of(user));
         Trip trip = mock(Trip.class);
-        when(trips.findById(tripId)).thenReturn(Optional.of(trip));
+        lenient().when(trips.findById(tripId)).thenReturn(Optional.of(trip));
+        when(trips.findForUpdate(tripId)).thenReturn(Optional.of(trip));
         User owner = user;
         if (!owned) {
             owner = mock(User.class);
