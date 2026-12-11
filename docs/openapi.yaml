@@ -1,11 +1,10 @@
 openapi: 3.0.3
 info:
   title: TripShare — API do backend
-  version: '2.2'
+  version: '2.3'
   description: |
-    Contrato das vinte operações implementadas: cadastro e login (AuthController),
-    perfis (UserController), viagens (TripController), paradas (ItineraryController) e roteiros diários,
-    com consultas paginadas e autorização por proprietário.
+    Contrato de autenticação, perfis, viagens, paradas, roteiros diários, Feed Explorar e carrinho,
+    com consultas paginadas quando aplicável e autorização por proprietário.
     As descrições estão em português; campos, enums e mensagens literais preservam a API.
     Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções, e
     docs/especificacao-do-projeto.md para os requisitos funcionais (RF-01–RF-16) de cada rota.
@@ -13,6 +12,7 @@ info:
     (as paradas são itinerários) e as datas são obrigatórias. A versão 2.1 incluiu as consultas
     de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
     A versão 2.2 inclui os roteiros diários e seu salvamento manual.
+    A versão 2.3 inclui o Feed Explorar e a inclusão de atrações.
 servers:
   - url: http://localhost:8080
     description: Ambiente local padrão; substitua pela URL do seu ambiente.
@@ -600,6 +600,143 @@ paths:
               schema: {$ref: '#/components/schemas/TripDaysConflict'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/explore:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+    get:
+      tags: [Viagens]
+      operationId: getTripExplore
+      summary: Consulta atrações do destino da viagem.
+      description: |
+        Exige perfil ativo e propriedade. Usa a parada indicada, o destino fixo pesquisável
+        ou a única parada pesquisável, conforme os parâmetros e os dados da viagem.
+        O provedor aplica a categoria solicitada. O backend verifica também a correspondência
+        a pelo menos um interesse salvo pelo mapeamento de categorias, quando houver.
+        A resposta segue a ordem da busca e contém até 50 cards.
+      externalDocs:
+        description: Regras do Feed Explorar.
+        url: api/trips/explore-trip.md
+      parameters:
+        - name: itineraryId
+          in: query
+          description: UUID opcional de uma parada da viagem.
+          schema: {type: string, format: uuid}
+        - name: category
+          in: query
+          description: ID alfanumérico de categoria do Foursquare.
+          schema: {type: string}
+      responses:
+        '200':
+          description: Cards encontrados. A lista pode ser vazia.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: {$ref: '#/components/schemas/ExploreCard'}
+              example:
+                - source: FOURSQUARE
+                  externalId: example-place-id
+                  name: Museu do bairro
+                  categories: []
+                  neighborhood: null
+                  photoUrl: null
+                  openingHours: []
+                  openingHoursDisplay: null
+                  estimatedDurationMinutes: null
+                  alreadyAdded: false
+        '400':
+          description: Categoria inválida ou identificador malformado.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou parada inexistente, ou parada fora da viagem.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 404, message: Itinerary not found}
+        '409':
+          description: Destino não pesquisável ou seleção de parada necessária.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                destinoAusente:
+                  value: {status: 409, message: No searchable destination for this trip}
+                escolhaNecessaria:
+                  value: {status: 409, message: Select an itinerary to explore}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/ExploreOrCartUnavailable'}
+  /trips/{id}/cart-items:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+    post:
+      tags: [Viagens]
+      operationId: addTripCartItem
+      summary: Inclui uma atração no carrinho ou no roteiro diário.
+      description: |
+        Exige perfil ativo e propriedade. Sem dia e sem horário, inclui no carrinho global.
+        Com dia sem horário, inclui no carrinho do dia. Com os dois, inclui diretamente
+        no roteiro, preserva as atividades existentes e avança a revisão.
+        Duplicidade e avisos de horário exigem confirmação.
+      externalDocs:
+        description: Regras de inclusão e confirmação.
+        url: api/trips/add-cart-item.md
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AddTripCartItem'}
+            example: {source: FOURSQUARE, externalId: example-place-id, durationMinutes: 90}
+      responses:
+        '201':
+          description: Atração incluída no destino indicado pelos campos enviados.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripCartItemAdded'}
+              example:
+                cartItem:
+                  id: 80000000-0000-0000-0000-000000000001
+                  dayId: null
+                  placeId: 30000000-0000-0000-0000-000000000001
+                  name: Museu do bairro
+                  description: null
+                  latitude: null
+                  longitude: null
+                  durationMinutes: 90
+                  timeConstraint: FREE
+                unallocatedCount: 1
+        '400':
+          description: Corpo, referência, horário ou duração inválidos, ou horário sem dia.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem, local ou dia não encontrado para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                local:
+                  value: {status: 404, message: Place not found}
+                dia:
+                  value: {status: 404, message: Day not found in this trip}
+        '409':
+          description: Avisos de duplicidade ou horário exigem confirmação atual.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripCartItemConflict'}
+              example:
+                status: 409
+                message: Cart item warnings require confirmation
+                revision: 3
+                confirmation: valor-opaco-retornado-pela-api
+                warnings:
+                  - {code: DUPLICATE_PLACE, dayId: null, positions: []}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/ExploreOrCartUnavailable'}
   /trips/{id}/places:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -1037,6 +1174,18 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
           example: {status: 500, message: Database operation failed}
+    ExploreOrCartUnavailable:
+      description: Fonte externa, banco ou validação do Firebase indisponível.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          examples:
+            provedor:
+              value: {status: 503, message: External place source unavailable}
+            banco:
+              value: {status: 503, message: Database operation unavailable}
+            autenticacao:
+              value: {status: 503, message: Firebase authentication unavailable}
     Unavailable:
       description: Falha capturada no acesso ao banco ou indisponibilidade da validação Firebase.
       content:
@@ -1451,6 +1600,102 @@ components:
         timeConstraint: {type: string, enum: [FREE, FIXED_START, WINDOW]}
         constraintStart: {type: string, nullable: true}
         constraintEnd: {type: string, nullable: true}
+    ExploreCard:
+      type: object
+      required: [source, externalId, name, categories, openingHours, alreadyAdded]
+      properties:
+        source: {type: string, enum: [FOURSQUARE]}
+        externalId: {type: string}
+        name: {type: string}
+        categories:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: {type: string}
+              name: {type: string, nullable: true}
+        neighborhood: {type: string, nullable: true}
+        photoUrl: {type: string, nullable: true}
+        openingHours:
+          type: array
+          items:
+            type: object
+            required: [weekday, opensAt, closesAt]
+            properties:
+              weekday: {type: integer, minimum: 1, maximum: 7}
+              opensAt: {type: string, example: '09:00'}
+              closesAt: {type: string, example: '18:00'}
+        openingHoursDisplay: {type: string, nullable: true}
+        estimatedDurationMinutes: {type: integer, minimum: 1, maximum: 1440, nullable: true}
+        alreadyAdded: {type: boolean}
+    AddTripCartItem:
+      type: object
+      required: [durationMinutes]
+      oneOf:
+        - required: [placeId]
+          not:
+            anyOf:
+              - required: [source]
+              - required: [externalId]
+        - required: [source, externalId]
+          not:
+            required: [placeId]
+      properties:
+        placeId: {type: string, format: uuid}
+        source: {type: string, enum: [FOURSQUARE]}
+        externalId: {type: string, minLength: 1}
+        durationMinutes: {type: integer, minimum: 1, maximum: 1440}
+        dayId: {type: string, format: uuid}
+        startsAt:
+          type: string
+          description: Horário local em HH:mm ou HH:mm:ss, com até seis dígitos fracionários após os segundos e sem fuso. Exige dayId.
+          example: '10:30:00'
+        confirmation: {type: string}
+    TripCartItemAdded:
+      type: object
+      required: [unallocatedCount]
+      properties:
+        cartItem: {$ref: '#/components/schemas/TripCartItem'}
+        activity: {$ref: '#/components/schemas/ScheduledActivity'}
+        revision: {type: integer, format: int64, minimum: 0}
+        unallocatedCount: {type: integer, format: int64, minimum: 0}
+      oneOf:
+        - required: [cartItem]
+        - required: [activity, revision]
+    TripCartItem:
+      type: object
+      required: [id, placeId, name, durationMinutes, timeConstraint]
+      properties:
+        id: {type: string, format: uuid}
+        dayId: {type: string, format: uuid, nullable: true}
+        placeId: {type: string, format: uuid}
+        name: {type: string}
+        description: {type: string, nullable: true}
+        latitude: {type: number, nullable: true}
+        longitude: {type: number, nullable: true}
+        durationMinutes: {type: integer, minimum: 1, maximum: 1440}
+        timeConstraint: {type: string, enum: [FREE]}
+    TripCartItemConflict:
+      type: object
+      required: [status, message, revision, confirmation, warnings]
+      properties:
+        status: {type: integer, enum: [409]}
+        message: {type: string}
+        revision: {type: integer, format: int64, minimum: 0}
+        confirmation: {type: string}
+        warnings:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [code, dayId, positions]
+            properties:
+              code: {type: string, enum: [DUPLICATE_PLACE, OUTSIDE_DAY_WINDOW, OVERLAP]}
+              dayId: {type: string, format: uuid, nullable: true}
+              positions:
+                type: array
+                items: {type: integer, minimum: 0}
     TripPlaces:
       allOf:
         - $ref: '#/components/schemas/Pagination'
