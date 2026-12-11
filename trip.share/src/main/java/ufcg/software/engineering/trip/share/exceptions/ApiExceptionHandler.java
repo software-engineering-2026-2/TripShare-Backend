@@ -2,16 +2,16 @@ package ufcg.software.engineering.trip.share.exceptions;
 
 import java.sql.SQLException;
 import java.util.Set;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import ufcg.software.engineering.trip.share.dto.ErrorResponse;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryConflictResponse;
+import ufcg.software.engineering.trip.share.dto.ErrorResponse;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -30,6 +30,15 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> externalPlace(ExternalPlaceException exception) {
         return switch (exception.reason()) {
             case SOURCE_UNAVAILABLE -> error(HttpStatus.SERVICE_UNAVAILABLE, "External place source unavailable");
+        };
+    }
+
+    @ExceptionHandler(ExploreException.class)
+    public ResponseEntity<ErrorResponse> explore(ExploreException exception) {
+        return switch (exception.reason()) {
+            case INVALID_CATEGORY -> error(HttpStatus.BAD_REQUEST, "Invalid category");
+            case DESTINATION_REQUIRED -> error(HttpStatus.CONFLICT, "No searchable destination for this trip");
+            case ITINERARY_SELECTION_REQUIRED -> error(HttpStatus.CONFLICT, "Select an itinerary to explore");
         };
     }
 

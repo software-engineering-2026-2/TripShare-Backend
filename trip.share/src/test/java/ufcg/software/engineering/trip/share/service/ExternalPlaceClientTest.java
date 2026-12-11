@@ -177,7 +177,7 @@ class ExternalPlaceClientTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void searchPlaces_forDestination_shouldCacheResultsAndWarmUpPlaceCache() throws Exception {
+    void searchPlaces_forDestination_shouldCacheResultsSeparatelyFromPlaceDetails() throws Exception {
         String searchPayload = """
                 {
                   "results": [
@@ -185,13 +185,18 @@ class ExternalPlaceClientTest {
                       "fsq_place_id": "pao-de-acucar",
                       "name": "Pão de Açúcar",
                       "latitude": -22.9492,
-                      "longitude": -43.1545
+                      "longitude": -43.1545,
+                      "categories": [{"id": "4bf58dd8d48988d165941735", "name": "Scenic Lookout"}],
+                      "hours": {"regular": [{"day": 1, "open": "0800", "close": "1900"}]},
+                      "photos": [{"prefix": "https://example.com/", "suffix": "/lookout.jpg"}]
                     }
                   ]
                 }
                 """;
         when(httpResponse.statusCode()).thenReturn(200);
-        when(httpResponse.body()).thenReturn(searchPayload);
+        when(httpResponse.body()).thenReturn(searchPayload, """
+                {"fsq_place_id":"pao-de-acucar","name":"Pão de Açúcar","description":"Mirante no Rio"}
+                """);
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(httpResponse);
 
@@ -200,17 +205,38 @@ class ExternalPlaceClientTest {
 
         List<ExternalPlaceData> firstSearch = client.searchPlaces(query);
         List<ExternalPlaceData> cachedSearch = client.searchPlaces(query);
-        Optional<ExternalPlaceData> warmedUpPlace = client.findByExternalId("pao-de-acucar");
+        Optional<ExternalPlaceData> placeDetails = client.findByExternalId("pao-de-acucar");
 
         assertThat(firstSearch).hasSize(1);
         assertThat(cachedSearch).isSameAs(firstSearch);
-        assertThat(warmedUpPlace).isPresent();
-        assertThat(warmedUpPlace.get().name()).isEqualTo("Pão de Açúcar");
+        assertThat(firstSearch.get(0).categories().get(0).id()).isEqualTo("4bf58dd8d48988d165941735");
+        assertThat(firstSearch.get(0).hours().regular()).hasSize(1);
+        assertThat(firstSearch.get(0).photos().get(0).url()).isEqualTo("https://example.com/original/lookout.jpg");
+        assertThat(placeDetails).map(ExternalPlaceData::description).contains("Mirante no Rio");
 
         ArgumentCaptor<HttpRequest> requestCaptor = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(httpClient, times(1)).send(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
-        assertThat(requestCaptor.getValue().uri().toString())
-                .isEqualTo("https://places-api.foursquare.com/places/search?query=mirante&near=Rio+de+Janeiro%2C+RJ%2C+BR&categories=16000&limit=50");
+        verify(httpClient, times(2)).send(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
+        assertThat(requestCaptor.getAllValues().get(0).uri().getQuery()).isEqualTo(
+                "query=mirante&near=Rio+de+Janeiro,+RJ,+BR&fsq_category_ids=16000"
+                        + "&fields=fsq_place_id,name,latitude,longitude,categories,location,hours,photos&limit=50");
+        assertThat(requestCaptor.getAllValues().get(1).uri().getPath()).isEqualTo("/places/pao-de-acucar");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void searchPlaces_withMalformedSuccess_canRetryAndCacheEmptyResults() throws Exception {
+        when(httpResponse.statusCode()).thenReturn(200);
+        when(httpResponse.body()).thenReturn("{}", "{\"results\":[]}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(httpResponse);
+        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("Lisboa, PT", null, List.of(), 50);
+
+        assertThatThrownBy(() -> client.searchPlaces(query))
+                .isInstanceOfSatisfying(ExternalPlaceException.class,
+                        error -> assertThat(error.reason()).isEqualTo(SOURCE_UNAVAILABLE));
+        assertThat(client.searchPlaces(query)).isEmpty();
+        assertThat(client.searchPlaces(query)).isEmpty();
+        verify(httpClient, times(2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
     @Test

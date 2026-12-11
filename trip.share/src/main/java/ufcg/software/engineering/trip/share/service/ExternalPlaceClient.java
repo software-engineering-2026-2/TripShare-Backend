@@ -34,6 +34,7 @@ public class ExternalPlaceClient {
 
     private static final String BASE_URL = "https://places-api.foursquare.com/places/";
     private static final String SEARCH_URL = "https://places-api.foursquare.com/places/search";
+    private static final String SEARCH_FIELDS = "fsq_place_id,name,latitude,longitude,categories,location,hours,photos";
     private static final String API_VERSION = "2025-06-17";
     private static final String DEFAULT_KEY_PATH = "file:../.secrets/foursquare.txt";
     private static final String ROOT_KEY_PATH = "file:./.secrets/foursquare.txt";
@@ -125,16 +126,10 @@ public class ExternalPlaceClient {
                 throw new ExternalPlaceException(SOURCE_UNAVAILABLE);
             }
             SearchResponse parsed = jsonMapper.readValue(response.body(), SearchResponse.class);
-            if (parsed == null || parsed.results() == null || parsed.results().isEmpty()) {
-                return List.of();
+            if (parsed == null || parsed.results() == null) {
+                throw new ExternalPlaceException(SOURCE_UNAVAILABLE);
             }
-            List<ExternalPlaceData> places = List.copyOf(parsed.results());
-            for (ExternalPlaceData place : places) {
-                if (place.externalId() != null && !place.externalId().isBlank()) {
-                    cache.putIfAbsent(place.externalId(), Optional.of(place));
-                }
-            }
-            return places;
+            return parsed.results().stream().filter(Objects::nonNull).toList();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ExternalPlaceException(SOURCE_UNAVAILABLE, e);
@@ -165,8 +160,9 @@ public class ExternalPlaceClient {
             params.add("near=" + encode(searchQuery.near()));
         }
         if (!searchQuery.categories().isEmpty()) {
-            params.add("categories=" + encode(String.join(",", searchQuery.categories())));
+            params.add("fsq_category_ids=" + encode(String.join(",", searchQuery.categories())));
         }
+        params.add("fields=" + encode(SEARCH_FIELDS));
         params.add("limit=" + searchQuery.limit());
         return SEARCH_URL + "?" + String.join("&", params);
     }
