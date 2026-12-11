@@ -1,6 +1,5 @@
 package ufcg.software.engineering.trip.share.repository;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -16,9 +15,6 @@ public interface ItineraryRepository extends JpaRepository<Itinerary, UUID> {
 
     List<Itinerary> findByTripIdOrderByStartDateAscNameAscIdAsc(UUID tripId, Pageable pageable);
 
-    @Query("""
-            SELECT count(d) > 0 FROM ItineraryDay d
-            WHERE d.itinerary.id = :itineraryId AND (d.day < :startDate OR d.day > :endDate)
-            """)
-    boolean existsDaysOutsidePeriod(UUID itineraryId, LocalDate startDate, LocalDate endDate);
+    @Query("SELECT i FROM Itinerary i JOIN FETCH i.place WHERE i.trip.id = :tripId")
+    List<Itinerary> findWithPlacesByTripId(UUID tripId);
 }

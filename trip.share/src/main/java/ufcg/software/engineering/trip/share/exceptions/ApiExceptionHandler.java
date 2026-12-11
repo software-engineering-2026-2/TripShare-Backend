@@ -2,14 +2,16 @@ package ufcg.software.engineering.trip.share.exceptions;
 
 import java.sql.SQLException;
 import java.util.Set;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse;
+import ufcg.software.engineering.trip.share.dto.DailyItineraryConflictResponse;
 import ufcg.software.engineering.trip.share.dto.ErrorResponse;
 
 @RestControllerAdvice
@@ -32,6 +34,26 @@ public class ApiExceptionHandler {
         };
     }
 
+    @ExceptionHandler(ExploreException.class)
+    public ResponseEntity<ErrorResponse> explore(ExploreException exception) {
+        return switch (exception.reason()) {
+            case INVALID_CATEGORY -> error(HttpStatus.BAD_REQUEST, "Invalid category");
+            case DESTINATION_REQUIRED -> error(HttpStatus.CONFLICT, "No searchable destination for this trip");
+            case ITINERARY_SELECTION_REQUIRED -> error(HttpStatus.CONFLICT, "Select an itinerary to explore");
+        };
+    }
+
+    @ExceptionHandler(CartItemException.class)
+    public ResponseEntity<?> cartItem(CartItemException exception) {
+        return switch (exception.reason()) {
+            case INVALID_REQUEST -> error(HttpStatus.BAD_REQUEST, exception.getMessage());
+            case RESOURCE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, exception.getMessage());
+            case WARNINGS -> ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new CartItemAdditionConflictResponse(409, exception.getMessage(), exception.revision(),
+                            exception.confirmation(), exception.warnings()));
+        };
+    }
+
     @ExceptionHandler(TripException.class)
     public ResponseEntity<ErrorResponse> trip(TripException exception) {
         return switch (exception.reason()) {
@@ -48,11 +70,27 @@ public class ApiExceptionHandler {
         return switch (exception.reason()) {
             case INVALID_PERIOD -> error(HttpStatus.BAD_REQUEST, "End date cannot be before start date");
             case PERIOD_OUTSIDE_TRIP -> error(HttpStatus.CONFLICT, "Itinerary period must be inside the trip period");
-            case DAYS_OUTSIDE_PERIOD -> error(HttpStatus.CONFLICT, "Remove itinerary days outside the new itinerary period first");
             case CONFIRMATION_REQUIRED -> error(HttpStatus.BAD_REQUEST, "Itinerary deletion requires explicit confirmation");
             case ITINERARY_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Itinerary not found");
             case PLACE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Place not found");
         };
+    }
+
+    @ExceptionHandler(DailyItineraryException.class)
+    public ResponseEntity<?> dailyItinerary(DailyItineraryException exception) {
+        return switch (exception.reason()) {
+            case INVALID_REQUEST -> error(HttpStatus.BAD_REQUEST, exception.getMessage());
+            case RESOURCE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, exception.getMessage());
+            case STALE_REVISION, WARNINGS -> ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new DailyItineraryConflictResponse(409, exception.getMessage(), exception.revision(),
+                            exception.confirmation(), exception.warnings()));
+        };
+    }
+
+    @ExceptionHandler(PlannedDatesConflictException.class)
+    public ResponseEntity<PlannedDatesConflictException.Response> plannedDatesConflict(PlannedDatesConflictException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(
+                new PlannedDatesConflictException.Response(409, exception.getMessage(), exception.dates()));
     }
 
     @ExceptionHandler(TripPeriodConflictException.class)
@@ -107,7 +145,7 @@ public class ApiExceptionHandler {
     private static String knownPeriodConflict(Throwable exception) {
         Set<String> messages = Set.of(
                 "Itinerary period must be inside the trip period",
-                "Remove itinerary days outside the new itinerary period first",
+                "Remove itinerary days outside the new trip period first",
                 "Adjust itineraries outside the new trip period first");
         for (Throwable cause = exception; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sqlException && "23514".equals(sqlException.getSQLState())

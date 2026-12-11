@@ -80,10 +80,6 @@ public class ItineraryService {
         LocalDate startDate = request.startDate() != null ? request.startDate() : itinerary.getStartDate();
         LocalDate endDate = request.endDate() != null ? request.endDate() : itinerary.getEndDate();
         validatePeriod(trip, startDate, endDate);
-        if ((!startDate.equals(itinerary.getStartDate()) || !endDate.equals(itinerary.getEndDate()))
-                && itineraryRepository.existsDaysOutsidePeriod(itineraryId, startDate, endDate)) {
-            throw new ItineraryException(DAYS_OUTSIDE_PERIOD);
-        }
         Place place = findPlace(request.placeId());
         itinerary.update(request.name(), request.description(), place, startDate, endDate);
         return ItineraryResponse.from(itineraryRepository.saveAndFlush(itinerary));
