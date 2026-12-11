@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryConflictResponse;
 import ufcg.software.engineering.trip.share.dto.ErrorResponse;
 
@@ -39,6 +40,17 @@ public class ApiExceptionHandler {
             case INVALID_CATEGORY -> error(HttpStatus.BAD_REQUEST, "Invalid category");
             case DESTINATION_REQUIRED -> error(HttpStatus.CONFLICT, "No searchable destination for this trip");
             case ITINERARY_SELECTION_REQUIRED -> error(HttpStatus.CONFLICT, "Select an itinerary to explore");
+        };
+    }
+
+    @ExceptionHandler(CartItemException.class)
+    public ResponseEntity<?> cartItem(CartItemException exception) {
+        return switch (exception.reason()) {
+            case INVALID_REQUEST -> error(HttpStatus.BAD_REQUEST, exception.getMessage());
+            case RESOURCE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, exception.getMessage());
+            case WARNINGS -> ResponseEntity.status(HttpStatus.CONFLICT).body(
+                    new CartItemAdditionConflictResponse(409, exception.getMessage(), exception.revision(),
+                            exception.confirmation(), exception.warnings()));
         };
     }
 

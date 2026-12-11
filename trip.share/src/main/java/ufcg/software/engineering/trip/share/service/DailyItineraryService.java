@@ -6,16 +6,14 @@ import static ufcg.software.engineering.trip.share.exceptions.DailyItineraryExce
 import static ufcg.software.engineering.trip.share.exceptions.DailyItineraryException.Reason.RESOURCE_NOT_FOUND;
 import static ufcg.software.engineering.trip.share.exceptions.DailyItineraryException.Reason.STALE_REVISION;
 import static ufcg.software.engineering.trip.share.exceptions.DailyItineraryException.Reason.WARNINGS;
+import static ufcg.software.engineering.trip.share.service.utils.ItineraryTiming.endNanos;
 
 import java.math.BigDecimal;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,6 +39,8 @@ import ufcg.software.engineering.trip.share.repository.ActivityRepository;
 import ufcg.software.engineering.trip.share.repository.CartItemRepository;
 import ufcg.software.engineering.trip.share.repository.ItineraryDayRepository;
 import ufcg.software.engineering.trip.share.repository.PlaceRepository;
+import ufcg.software.engineering.trip.share.service.utils.ItineraryTiming;
+import ufcg.software.engineering.trip.share.service.utils.PlanningConfirmation;
 
 @Service
 public class DailyItineraryService {
@@ -181,7 +181,7 @@ public class DailyItineraryService {
     }
 
     private static void validatePrecision(LocalTime time) {
-        if (time.getNano() % 1_000 != 0) {
+        if (!ItineraryTiming.hasMicrosecondPrecision(time)) {
             throw invalid("Times must have at most six fractional digits");
         }
     }
@@ -288,13 +288,7 @@ public class DailyItineraryService {
         }
         var content = new SaveDailyItineraryRequest(request.revision(), request.days(),
                 request.returnToCartActivityIds(), null);
-        byte[] encoded = jsonMapper.writeValueAsBytes(List.of(tripId, content, warnings));
-        String confirmation;
-        try {
-            confirmation = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(encoded));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is unavailable", exception);
-        }
+        String confirmation = PlanningConfirmation.token(jsonMapper, List.of(tripId, content, warnings));
         if (!confirmation.equals(request.confirmation())) {
             throw new DailyItineraryException(WARNINGS, "Itinerary warnings require confirmation",
                     request.revision(), confirmation, warnings);
@@ -325,7 +319,7 @@ public class DailyItineraryService {
         for (int index = 0; index < ordered.size(); index++) {
             Slot slot = ordered.get(index);
             long end = endNanos(slot.startsAt(), slot.duration());
-            if (slot.startsAt().isBefore(departure) || end > returns.toNanoOfDay()) {
+            if (ItineraryTiming.outsideWindow(slot.startsAt(), slot.duration(), departure, returns)) {
                 warnings.add(new Warning(OUTSIDE_DAY_WINDOW, dayId, List.of(slot.position())));
             }
             for (int next = index + 1; next < ordered.size(); next++) {
@@ -337,10 +331,6 @@ public class DailyItineraryService {
             }
         }
         return warnings;
-    }
-
-    private static long endNanos(LocalTime startsAt, int duration) {
-        return startsAt.toNanoOfDay() + duration * 60_000_000_000L;
     }
 
     private static DailyItineraryException invalid(String message) {

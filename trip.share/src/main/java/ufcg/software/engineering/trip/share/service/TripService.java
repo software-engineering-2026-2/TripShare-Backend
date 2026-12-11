@@ -168,6 +168,7 @@ public class TripService {
         return resolveOwnedTrip(tripId, identity, true);
     }
 
+    @Transactional(readOnly = true)
     public Trip ownedTrip(UUID tripId, AuthenticatedUser identity) {
         return resolveOwnedTrip(tripId, identity, false);
     }

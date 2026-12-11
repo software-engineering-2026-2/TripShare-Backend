@@ -103,7 +103,13 @@ public class ExternalPlaceClient {
         try {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             return switch (response.statusCode()) {
-                case 200 -> Optional.of(jsonMapper.readValue(response.body(), ExternalPlaceData.class));
+                case 200 -> {
+                    ExternalPlaceData place = jsonMapper.readValue(response.body(), ExternalPlaceData.class);
+                    if (place == null) {
+                        throw new ExternalPlaceException(SOURCE_UNAVAILABLE);
+                    }
+                    yield Optional.of(place);
+                }
                 case 404 -> Optional.empty();
                 default -> throw new ExternalPlaceException(SOURCE_UNAVAILABLE);
             };

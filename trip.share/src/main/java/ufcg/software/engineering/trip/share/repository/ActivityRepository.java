@@ -11,6 +11,12 @@ public interface ActivityRepository extends JpaRepository<Activity, UUID> {
     List<Activity> findByItineraryDayIdIn(Collection<UUID> dayIds);
 
     @Query("""
+            SELECT a.id FROM Activity a WHERE a.itineraryDay.trip.id = :tripId AND a.place.id = :placeId
+            ORDER BY a.id
+            """)
+    List<UUID> findIdsByTripIdAndPlaceId(UUID tripId, UUID placeId);
+
+    @Query("""
             SELECT a.itineraryDay.id AS dayId, count(a) AS total
             FROM Activity a WHERE a.itineraryDay.trip.id = :tripId GROUP BY a.itineraryDay.id
             """)
