@@ -432,6 +432,6 @@ class TripCartServiceTest {
 
     private static ExternalPlaceData externalData(String externalId) {
         return new ExternalPlaceData(externalId, "Nome da fonte", "Descrição", BigDecimal.ONE, null, null,
-                null, null, null, 10, null, null, null, null, null);
+                null, null, 10, null, null, null, null, null);
     }
 }

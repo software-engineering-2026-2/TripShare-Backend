@@ -275,6 +275,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   2. Passo 2, fonte externa indisponível: usar dados disponíveis ou informar a falha; não inventar locais, horários ou preços.
 
 > **Situação no backend — Implementado.** O [Feed Explorar](api/trips/explore-trip.md) consulta o Foursquare para o destino fixo ou uma parada da viagem, combina categoria com interesses salvos e indica locais presentes no carrinho ou no roteiro. O card expõe a referência externa para inclusão. A consulta individual continua no escopo do RF-06.
+> - Fotos e horários não são solicitados ao Foursquare (campos Premium, cobrados por créditos). O card traz `placeType`, inferido pelas categorias, e o horário comercial padrão desse tipo, com `openingHoursEstimated: true`. `photoUrl` vem do catálogo ou é `null`, e o frontend exibe uma foto genérica por tipo. Detalhes na [página da rota](api/trips/explore-trip.md#tipo-do-estabelecimento-e-horários-estimados).
 
 ### RF-08 — Adicionar atração ao carrinho
 
@@ -467,8 +468,8 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-07 | `GET /trips/{id}/explore` | [Feed Explorar](api/trips/explore-trip.md) | `ExploreServiceTest`, `ExploreApiTest`, `ExternalPlaceClientTest` |
 | RF-08 | `POST /trips/{id}/cart-items` | [Incluir atração](api/trips/add-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `PlanningApiExceptionHandlerTest` |
 | RF-09–RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
-| RF-12, RF-13 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | Testes de API e PostgreSQL |
-| RF-14 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | Testes de API |
+| RF-12, RF-13 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | `TripManagementPostgresIT`, `DatabaseMigrationIT` |
+| RF-14 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | `TripManagementPostgresIT` |
 
 ## 10. Regras de negócio
 
@@ -482,7 +483,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RN-06 | A duração da viagem é inclusiva (`fim − início + 1`), e o término não pode preceder o início. | RF-04 | Aplicada |
 | RN-07 | Mudar o período não pode deixar planejamento de fora; o usuário realoca ou remove antes. | RF-05 | Aplicada para itinerários (`409` + trigger) |
 | RN-08 | A exclusão de viagem exige confirmação e remove roteiros e itens de carrinho vinculados. | RF-05 | Aplicada (cascata até atividades) |
-| RN-09 | Não inventar locais, horários, preços ou disponibilidade; dados ausentes são sinalizados como "Não informado". | RF-06, RF-07, RF-11 | O feed sinaliza campos indisponíveis com nulos ou listas vazias |
+| RN-09 | Não inventar locais, horários, preços ou disponibilidade; dados ausentes são sinalizados como "Não informado". | RF-06, RF-07, RF-11 | O feed sinaliza campos indisponíveis com nulos ou listas vazias; os horários padrão por tipo vêm marcados com `openingHoursEstimated` |
 | RN-10 | Um local não é duplicado na mesma viagem sem confirmação. | RF-08 | Aplicada na inclusão de atrações |
 | RN-11 | Item sem dia vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, para o roteiro do dia. | RF-08, RF-09 | Aplicada na inclusão de atrações |
 | RN-12 | A janela de uma restrição não pode ser menor que a duração da visita. | RF-10 | Garantida por CHECK |

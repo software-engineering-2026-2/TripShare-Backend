@@ -55,8 +55,8 @@ Documente o comportamento implementado separadamente de limitações e propostas
 Execute a partir de `trip.share/`, com Java 17 e as dependências Maven disponíveis:
 
 ```bash
-./mvnw -Dtest=AuthApiTest,UserApiTest,UserProfileApiTest,TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,ItineraryApiTest test
-./mvnw -Pdatabase-it -Dit.test=AuthPostgresIT,TripManagementPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT verify
+./mvnw -Dtest=AuthApiTest,UserApiTest,UserProfileApiTest,TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,ItineraryApiTest,ExploreApiTest,ExploreServiceTest,ExternalPlaceClientTest,TripCartControllerTest,TripCartServiceTest,PlanningApiExceptionHandlerTest,PlaceTypeTest test
+./mvnw -Pdatabase-it -Dit.test=AuthPostgresIT,TripManagementPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT,DatabaseMigrationIT verify
 ```
 
-O segundo comando usa Docker/Testcontainers e PostgreSQL para verificar a migration, cascatas, triggers e transações. Os testes com H2 não substituem essa cobertura. Esses testes não validam automaticamente o OpenAPI; ao editar a documentação, verifique também a sintaxe, os `$ref`, os exemplos e os links locais.
+O segundo comando usa Docker/Testcontainers e PostgreSQL para verificar as migrations, cascatas, triggers e transações. As rotas de roteiros diários (`/trips/{id}/days`) são exercitadas somente por `TripManagementPostgresIT`, portanto exigem esse comando. Os testes com H2 não substituem essa cobertura. Esses testes não validam automaticamente o OpenAPI; ao editar a documentação, verifique também a sintaxe, os `$ref`, os exemplos e os links locais.

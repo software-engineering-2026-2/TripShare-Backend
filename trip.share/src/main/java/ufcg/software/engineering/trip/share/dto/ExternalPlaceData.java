@@ -15,7 +15,6 @@ public record ExternalPlaceData(
         BigDecimal longitude,
         Location location,
         List<Category> categories,
-        Hours hours,
         List<Photo> photos,
         Integer price,
         Double rating,
@@ -47,21 +46,6 @@ public record ExternalPlaceData(
             String name,
             @JsonProperty("short_name") String shortName,
             @JsonProperty("plural_name") String pluralName) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record Hours(
-            String display,
-            @JsonProperty("is_local_holiday") Boolean isLocalHoliday,
-            @JsonProperty("open_now") Boolean openNow,
-            List<RegularHour> regular) {
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    public record RegularHour(
-            Integer day,
-            String open,
-            String close) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

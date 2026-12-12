@@ -37,10 +37,8 @@ import ufcg.software.engineering.trip.share.dto.ExploreCardResponse;
 import ufcg.software.engineering.trip.share.dto.ExploreCardResponse.OpeningHour;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData.Category;
-import ufcg.software.engineering.trip.share.dto.ExternalPlaceData.Hours;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData.Location;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData.Photo;
-import ufcg.software.engineering.trip.share.dto.ExternalPlaceData.RegularHour;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceSearchQuery;
 import ufcg.software.engineering.trip.share.exceptions.ExploreException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
@@ -49,6 +47,7 @@ import ufcg.software.engineering.trip.share.exceptions.TripException;
 import ufcg.software.engineering.trip.share.models.Interest;
 import ufcg.software.engineering.trip.share.models.Itinerary;
 import ufcg.software.engineering.trip.share.models.Place;
+import ufcg.software.engineering.trip.share.models.PlaceType;
 import ufcg.software.engineering.trip.share.models.Trip;
 import ufcg.software.engineering.trip.share.models.User;
 import ufcg.software.engineering.trip.share.repository.ItineraryDayRepository;
@@ -276,7 +275,7 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withProviderAndCatalogData_mapsCardsAndScopesAlreadyAddedToTrip() {
+    void getTripExplore_withProviderAndCatalogData_mapsCardsWithEstimatedHoursAndScopesAlreadyAddedToTrip() {
         Place destination = localPlace("Lisboa", null, "PT");
         ownedTripWithDestination(destination);
         UUID otherTripId = UUID.randomUUID();
@@ -286,9 +285,6 @@ class ExploreServiceTest {
         ExternalPlaceData full = new ExternalPlaceData("full", "Museu", null, null, null,
                 new Location(null, null, null, null, null, List.of(" ", "Belém"), null),
                 List.of(new Category(MUSEUM, "Museum", null, null)),
-                new Hours("Fim de semana", null, null, List.of(
-                        new RegularHour(6, "0900", "24:00"), new RegularHour(7, "2000", "0100"),
-                        new RegularHour(0, "0900", "1700"), new RegularHour(2, "9999", null))),
                 List.of(new Photo(null, null, null, null, null),
                         new Photo("photo", "https://example.com/", "/museu.jpg", 800, 600)),
                 null, null, null, null, null, null);
@@ -296,6 +292,7 @@ class ExploreServiceTest {
         Place catalog = Place.create("Museu", SOURCE);
         ReflectionTestUtils.setField(catalog, "externalId", "full");
         ReflectionTestUtils.setField(catalog, "estimatedDurationMinutes", (short) 75);
+        ReflectionTestUtils.setField(catalog, "photoUrl", "https://example.com/catalog/museu.jpg");
         List<String> ids = List.of("full", "sparse");
         when(externalPlaceClient.searchPlaces(any())).thenReturn(List.of(full, sparse, externalPlace("", "Sem ID")));
         when(placeRepository.findBySourceAndExternalIdIn(SOURCE, ids)).thenReturn(List.of(catalog));
@@ -305,13 +302,14 @@ class ExploreServiceTest {
         List<ExploreCardResponse> cards = service.getTripExplore(TRIP_ID, null, null, IDENTITY);
         List<ExploreCardResponse> otherCards = service.getTripExplore(otherTripId, null, null, IDENTITY);
 
+        // Provider photos are ignored: hours come from the type and the photo from the catalog.
+        List<OpeningHour> museumHours = IntStream.rangeClosed(2, 7)
+                .mapToObj(day -> new OpeningHour(day, "09:00", "17:00")).toList();
         assertThat(cards).containsExactly(new ExploreCardResponse(SOURCE, "full", "Museu",
-                        List.of(new ExploreCardResponse.Category(MUSEUM, "Museum")), "Belém",
-                        "https://example.com/800x600/museu.jpg",
-                        List.of(new OpeningHour(6, "09:00", "24:00"), new OpeningHour(7, "20:00", "01:00")),
-                        "Fim de semana", (short) 75, true),
-                new ExploreCardResponse(SOURCE, "sparse", "Praça", List.of(), null, null,
-                        List.of(), null, null, false));
+                        List.of(new ExploreCardResponse.Category(MUSEUM, "Museum")), PlaceType.MUSEUM, "Belém",
+                        "https://example.com/catalog/museu.jpg", museumHours, null, true, (short) 75, true),
+                new ExploreCardResponse(SOURCE, "sparse", "Praça", List.of(), null, null, null,
+                        List.of(), null, false, null, false));
         assertThat(otherCards).extracting(ExploreCardResponse::alreadyAdded).containsExactly(false, false);
         verify(placeRepository).findAddedExternalIdsByTrip(TRIP_ID, SOURCE, ids);
         verify(placeRepository).findAddedExternalIdsByTrip(otherTripId, SOURCE, ids);
@@ -378,7 +376,7 @@ class ExploreServiceTest {
 
     private static ExternalPlaceData externalPlace(String id, String name, String... categories) {
         List<Category> values = List.of(categories).stream().map(code -> new Category(code, null, null, null)).toList();
-        return new ExternalPlaceData(id, name, null, null, null, null, values, null, null,
+        return new ExternalPlaceData(id, name, null, null, null, null, values, null,
                 null, null, null, null, null, null);
     }
 }

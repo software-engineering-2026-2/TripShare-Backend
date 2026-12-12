@@ -35,12 +35,22 @@ evitando duas aplicações na porta 8080. Não ative esse perfil ao executar a a
 docker compose --profile app up --build
 ```
 
-A credencial do Firebase é o JSON de uma conta de serviço do projeto usado pelo frontend; a do Foursquare é a Service API Key salva em `.secrets/foursquare.txt` (`FOURSQUARE_KEY_PATH`).
-Os arquivos em `.secrets/` são somente para leitura e nunca devem ser versionados. A aplicação exige a credencial do Firebase para iniciar e a do Foursquare ao consultar locais externos; os comandos de banco e
-os testes comuns não precisam delas. `FIREBASE_KEY_PATH` configura a
-JVM local; `FIREBASE_CREDENTIALS_FILE` configura o caminho no host para Docker. Ambas são opcionais
-quando o arquivo está em `.secrets/firebase.json` na raiz: localmente é usado o caminho padrão,
-e o Compose monta o arquivo em `/run/secrets/firebase.json` e informa esse caminho automaticamente.
+A credencial do Firebase é o JSON de uma conta de serviço do projeto usado pelo frontend; a do Foursquare é a Service API Key salva em `.secrets/foursquare.txt`.
+Os arquivos em `.secrets/` são somente para leitura e nunca devem ser versionados. A aplicação exige a credencial do Firebase para iniciar.
+Sem a chave do Foursquare ela inicia, mas o Feed Explorar (`GET /trips/{id}/explore`) e a inclusão de atração por
+`source`/`externalId` (`POST /trips/{id}/cart-items`) respondem `503`. Os comandos de banco e os testes, inclusive os de
+integração com PostgreSQL, não precisam dessas credenciais.
+
+| Variável | Uso | Padrão |
+| --- | --- | --- |
+| `FIREBASE_KEY_PATH` | Caminho da credencial do Firebase lido pela JVM. | `file:../.secrets/firebase.json`; no Compose, `file:/run/secrets/firebase.json`. |
+| `FIREBASE_CREDENTIALS_FILE` | Caminho no host do JSON que o Compose monta no container. | `./.secrets/firebase.json` |
+| `FOURSQUARE_KEY_PATH` | Caminho da chave do Foursquare lido pela JVM. | `file:../.secrets/foursquare.txt`; se não existir, `file:./.secrets/foursquare.txt`. |
+| `FOURSQUARE_TIMEOUT_SECONDS` | Tempo limite, em segundos, de conexão e de resposta do Foursquare. | `5` |
+
+Todas são opcionais quando os arquivos estão em `.secrets/` na raiz do repositório. Ao sobrescrever um caminho
+lido pela JVM, use o prefixo `file:`. O Compose monta somente a credencial do Firebase: o serviço `spring`
+ainda não recebe a chave do Foursquare, e as rotas acima respondem `503` no container.
 
 Sobem o banco, o migrador e a aplicação; o migrador termina antes de a aplicação iniciar:
 
@@ -109,7 +119,8 @@ recusam baseline automática em banco não vazio sem histórico. Reiniciar diret
 Desktop não substitui os comandos acima. Variáveis e credenciais de desenvolvimento estão em
 `trip.share/.env.example`; copie para `.env` na raiz do repositório quando necessário.
 
-**O esquema foi remodelado em uma única migration (`V1__create_schema.sql`).** Bancos locais criados
+**O esquema foi remodelado a partir de uma nova `V1__create_schema.sql`, seguida por
+`V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`.** Bancos locais criados
 com as antigas V1–V8 falham na validação do Flyway e precisam ser recriados. Isso apaga os dados locais;
 se quiser guardá-los, faça um dump antes (na raiz do repositório, com o PostgreSQL iniciado):
 
@@ -123,7 +134,8 @@ cd trip.share && ./scripts/database.sh start
 Os seeds usam UIDs fictícios e não habilitam login real.
 
 Consulte a [modelagem e o diagrama](docs/database.md) e o [dicionário de dados](docs/database-dictionary.md).
-O planejamento segue `trips → itineraries → itinerary_days → activities`, com `places` como catálogo de locais.
+O planejamento segue `trips → itinerary_days → activities`; as paradas (`itineraries`) e o carrinho (`cart_items`)
+também pertencem à viagem, e `places` é o catálogo de locais.
 
 ## Estrutura do projeto
 

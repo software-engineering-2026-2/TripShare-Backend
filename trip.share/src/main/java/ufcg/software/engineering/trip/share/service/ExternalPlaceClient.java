@@ -34,7 +34,7 @@ public class ExternalPlaceClient {
 
     private static final String BASE_URL = "https://places-api.foursquare.com/places/";
     private static final String SEARCH_URL = "https://places-api.foursquare.com/places/search";
-    private static final String SEARCH_FIELDS = "fsq_place_id,name,latitude,longitude,categories,location,hours,photos";
+    private static final String SEARCH_FIELDS = "fsq_place_id,name,latitude,longitude,categories,location";
     private static final String API_VERSION = "2025-06-17";
     private static final String DEFAULT_KEY_PATH = "file:../.secrets/foursquare.txt";
     private static final String ROOT_KEY_PATH = "file:./.secrets/foursquare.txt";

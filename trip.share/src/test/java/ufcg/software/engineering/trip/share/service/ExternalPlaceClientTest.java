@@ -110,7 +110,6 @@ class ExternalPlaceClientTest {
         assertThat(place.location().neighborhood()).containsExactly("Alto da Boa Vista");
         assertThat(place.categories()).hasSize(1);
         assertThat(place.categories().get(0).name()).isEqualTo("Monument");
-        assertThat(place.hours().regular()).hasSize(1);
         assertThat(place.photos().get(0).url())
                 .isEqualTo("https://fastly.4sqi.net/img/general/800x600/cristo.jpg");
         assertThat(place.source()).isEqualTo("FOURSQUARE");
@@ -210,7 +209,6 @@ class ExternalPlaceClientTest {
         assertThat(firstSearch).hasSize(1);
         assertThat(cachedSearch).isSameAs(firstSearch);
         assertThat(firstSearch.get(0).categories().get(0).id()).isEqualTo("4bf58dd8d48988d165941735");
-        assertThat(firstSearch.get(0).hours().regular()).hasSize(1);
         assertThat(firstSearch.get(0).photos().get(0).url()).isEqualTo("https://example.com/original/lookout.jpg");
         assertThat(placeDetails).map(ExternalPlaceData::description).contains("Mirante no Rio");
 
@@ -218,7 +216,7 @@ class ExternalPlaceClientTest {
         verify(httpClient, times(2)).send(requestCaptor.capture(), any(HttpResponse.BodyHandler.class));
         assertThat(requestCaptor.getAllValues().get(0).uri().getQuery()).isEqualTo(
                 "query=mirante&near=Rio+de+Janeiro,+RJ,+BR&fsq_category_ids=16000"
-                        + "&fields=fsq_place_id,name,latitude,longitude,categories,location,hours,photos&limit=50");
+                        + "&fields=fsq_place_id,name,latitude,longitude,categories,location&limit=50");
         assertThat(requestCaptor.getAllValues().get(1).uri().getPath()).isEqualTo("/places/pao-de-acucar");
     }
 

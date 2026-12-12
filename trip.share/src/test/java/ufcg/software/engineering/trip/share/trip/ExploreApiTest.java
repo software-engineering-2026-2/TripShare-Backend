@@ -29,6 +29,7 @@ import ufcg.software.engineering.trip.share.dto.ExploreCardResponse;
 import ufcg.software.engineering.trip.share.exceptions.ApiExceptionHandler;
 import ufcg.software.engineering.trip.share.exceptions.ExploreException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
+import ufcg.software.engineering.trip.share.models.PlaceType;
 import ufcg.software.engineering.trip.share.service.AuthenticatedUser;
 import ufcg.software.engineering.trip.share.service.ExploreService;
 
@@ -63,8 +64,8 @@ class ExploreApiTest {
         String category = "4bf58dd8d48988d181941735";
         when(exploreService.getTripExplore(TRIP_ID, STOP_ID, category, IDENTITY)).thenReturn(List.of(
                 new ExploreCardResponse("FOURSQUARE", "provider-place", "Museu",
-                        List.of(new ExploreCardResponse.Category(category, "Museum")), null, null,
-                        List.of(new ExploreCardResponse.OpeningHour(1, "10:00", "18:00")), null, null, true)));
+                        List.of(new ExploreCardResponse.Category(category, "Museum")), PlaceType.MUSEUM, null, null,
+                        List.of(new ExploreCardResponse.OpeningHour(2, "09:00", "17:00")), null, true, null, true)));
 
         mvc.perform(get("/trips/{id}/explore", TRIP_ID)
                         .param("itineraryId", STOP_ID.toString()).param("category", category))
@@ -72,7 +73,9 @@ class ExploreApiTest {
                 .andExpect(jsonPath("$[0].source").value("FOURSQUARE"))
                 .andExpect(jsonPath("$[0].externalId").value("provider-place"))
                 .andExpect(jsonPath("$[0].categories[0].id").value(category))
-                .andExpect(jsonPath("$[0].openingHours[0].opensAt").value("10:00"))
+                .andExpect(jsonPath("$[0].placeType").value("MUSEUM"))
+                .andExpect(jsonPath("$[0].openingHours[0].opensAt").value("09:00"))
+                .andExpect(jsonPath("$[0].openingHoursEstimated").value(true))
                 .andExpect(jsonPath("$[0].alreadyAdded").value(true));
     }
 

@@ -613,6 +613,9 @@ paths:
         O provedor aplica a categoria solicitada. O backend verifica também a correspondência
         a pelo menos um interesse salvo pelo mapeamento de categorias, quando houver.
         A resposta segue a ordem da busca e contém até 50 cards.
+        A busca não solicita fotos nem horários ao provedor. O tipo do estabelecimento é
+        inferido pelos nomes das categorias, e os horários são o padrão comercial desse tipo,
+        sinalizados por openingHoursEstimated.
       externalDocs:
         description: Regras do Feed Explorar.
         url: api/trips/explore-trip.md
@@ -638,11 +641,21 @@ paths:
                 - source: FOURSQUARE
                   externalId: example-place-id
                   name: Museu do bairro
-                  categories: []
+                  categories:
+                    - id: 4bf58dd8d48988d181941735
+                      name: Museum
+                  placeType: MUSEUM
                   neighborhood: null
                   photoUrl: null
-                  openingHours: []
+                  openingHours:
+                    - {weekday: 2, opensAt: '09:00', closesAt: '17:00'}
+                    - {weekday: 3, opensAt: '09:00', closesAt: '17:00'}
+                    - {weekday: 4, opensAt: '09:00', closesAt: '17:00'}
+                    - {weekday: 5, opensAt: '09:00', closesAt: '17:00'}
+                    - {weekday: 6, opensAt: '09:00', closesAt: '17:00'}
+                    - {weekday: 7, opensAt: '09:00', closesAt: '17:00'}
                   openingHoursDisplay: null
+                  openingHoursEstimated: true
                   estimatedDurationMinutes: null
                   alreadyAdded: false
         '400':
@@ -1602,7 +1615,7 @@ components:
         constraintEnd: {type: string, nullable: true}
     ExploreCard:
       type: object
-      required: [source, externalId, name, categories, openingHours, alreadyAdded]
+      required: [source, externalId, name, categories, openingHours, openingHoursEstimated, alreadyAdded]
       properties:
         source: {type: string, enum: [FOURSQUARE]}
         externalId: {type: string}
@@ -1615,10 +1628,20 @@ components:
             properties:
               id: {type: string}
               name: {type: string, nullable: true}
+        placeType:
+          type: string
+          nullable: true
+          description: Tipo inferido pelos nomes das categorias; null quando nenhum tipo é reconhecido.
+          enum: [WINERY, MUSEUM, CULTURAL_CENTER, VENUE, RELIGIOUS, BEACH, NATURE, SNACK_BAR, BAR, PARK,
+                 LANDMARK, SHOPPING_MALL, MARKET, RESTAURANT, CAFE, BAKERY, DESSERT, STORE]
         neighborhood: {type: string, nullable: true}
-        photoUrl: {type: string, nullable: true}
+        photoUrl:
+          type: string
+          nullable: true
+          description: Foto do catálogo, quando o local já foi importado; caso contrário, null.
         openingHours:
           type: array
+          description: Horário comercial padrão de placeType; vazio quando placeType é null.
           items:
             type: object
             required: [weekday, opensAt, closesAt]
@@ -1626,7 +1649,13 @@ components:
               weekday: {type: integer, minimum: 1, maximum: 7}
               opensAt: {type: string, example: '09:00'}
               closesAt: {type: string, example: '18:00'}
-        openingHoursDisplay: {type: string, nullable: true}
+        openingHoursDisplay:
+          type: string
+          nullable: true
+          description: Sempre null, pois o provedor não informa o texto de horários.
+        openingHoursEstimated:
+          type: boolean
+          description: true quando openingHours contém o padrão do tipo, e não horários confirmados do local.
         estimatedDurationMinutes: {type: integer, minimum: 1, maximum: 1440, nullable: true}
         alreadyAdded: {type: boolean}
     AddTripCartItem:
