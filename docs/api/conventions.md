@@ -21,7 +21,7 @@ Para operações sobre uma viagem existente, `TRIP_ID` deve pertencer ao perfil 
 
 ## Autenticação e autorização
 
-Todas as dezesseis operações exigem `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, inclusive `POST /auth/register`, `POST /auth/login` e `GET /users/{id}`: não há rota pública. O backend valida o token em cada requisição, sem sessão HTTP. O prefixo Bearer é aceito sem distinção entre maiúsculas e minúsculas. O backend não emite outro token.
+Todas as operações exigem `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, inclusive `POST /auth/register`, `POST /auth/login` e `GET /users/{id}`: não há rota pública. O backend valida o token em cada requisição, sem sessão HTTP. O prefixo Bearer é aceito sem distinção entre maiúsculas e minúsculas. O backend não emite outro token.
 
 Exigência de perfil local por grupo de rotas:
 

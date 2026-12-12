@@ -10,9 +10,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "itinerary_days", uniqueConstraints = @UniqueConstraint(
@@ -37,10 +39,12 @@ public class ItineraryDay {
     private static final LocalTime DEFAULT_RETURN = LocalTime.of(20, 0);
 
     @ColumnDefault("'08:00:00'")
+    @JdbcTypeCode(SqlTypes.LOCAL_TIME)
     @Column(name = "departure_time", nullable = false)
     private LocalTime departureTime = DEFAULT_DEPARTURE;
 
     @ColumnDefault("'20:00:00'")
+    @JdbcTypeCode(SqlTypes.LOCAL_TIME)
     @Column(name = "return_time", nullable = false)
     private LocalTime returnTime = DEFAULT_RETURN;
 

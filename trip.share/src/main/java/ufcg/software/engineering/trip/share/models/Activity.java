@@ -10,9 +10,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 /** Something planned for a day. Times are local to the itinerary location. */
 @Entity
@@ -40,6 +42,7 @@ public class Activity {
     @Column(columnDefinition = "text")
     private String description;
 
+    @JdbcTypeCode(SqlTypes.LOCAL_TIME)
     @Column(name = "starts_at", nullable = false)
     private LocalTime startsAt;
 

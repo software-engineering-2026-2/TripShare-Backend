@@ -71,18 +71,25 @@ public class CartItem {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
-    public static CartItem unallocate(Trip trip, Activity activity) {
+    public static CartItem create(Trip trip, ItineraryDay day, Activity.Details details) {
         CartItem item = new CartItem();
         item.trip = trip;
-        item.place = activity.getPlace();
-        item.name = activity.getName();
-        item.description = activity.getDescription();
-        item.latitude = activity.getLatitude();
-        item.longitude = activity.getLongitude();
-        item.durationMinutes = activity.getDurationMinutes();
-        item.travelMinutes = activity.getTravelMinutes();
-        item.estimatePending = activity.isEstimatePending();
-        item.timeConstraint = activity.getTimeConstraint();
+        item.itineraryDay = day;
+        item.place = details.place();
+        item.name = details.name();
+        item.description = details.description();
+        item.latitude = details.latitude();
+        item.longitude = details.longitude();
+        item.durationMinutes = details.durationMinutes();
+        item.travelMinutes = details.travelMinutes();
+        item.estimatePending = details.estimatePending();
+        item.timeConstraint = details.timeConstraint();
         return item;
+    }
+
+    public static CartItem unallocate(Trip trip, Activity activity) {
+        return create(trip, null, new Activity.Details(activity.getPlace(), activity.getName(), activity.getDescription(),
+                activity.getLatitude(), activity.getLongitude(), activity.getDurationMinutes(), activity.getTravelMinutes(),
+                activity.isEstimatePending(), activity.getTimeConstraint()));
     }
 }

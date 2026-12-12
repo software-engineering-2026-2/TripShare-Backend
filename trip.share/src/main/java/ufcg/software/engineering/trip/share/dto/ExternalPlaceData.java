@@ -1,5 +1,6 @@
 package ufcg.software.engineering.trip.share.dto;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import java.math.BigDecimal;
@@ -42,7 +43,7 @@ public record ExternalPlaceData(
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record Category(
-            @JsonProperty("fsq_category_id") String id,
+            @JsonProperty("fsq_category_id") @JsonAlias("id") String id,
             String name,
             @JsonProperty("short_name") String shortName,
             @JsonProperty("plural_name") String pluralName) {

@@ -74,8 +74,8 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). [API do dia](api/days/get-day.md). |
 | Atividade | Item do roteiro: um local do catálogo ou uma atividade manual (nome e, opcionalmente, localização), com horário, duração e observações. | Tabela `activities` (`starts_at` e `duration_minutes` obrigatórios, término calculado, `description` = observações, coordenadas, `place_id` opcional). Gerenciada junto com o roteiro diário. |
 | Local | Ponto de interesse (atração, museu, restaurante etc.) ou cidade, com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
-| Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | Não implementado. |
-| Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). Sem API. |
+| Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | [API do Feed Explorar](api/trips/explore-trip.md). |
+| Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). [API de inclusão](api/trips/add-cart-item.md). |
 | Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. Sem API. |
 | Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. Sem API. |
 | Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Não implementado. |
@@ -95,8 +95,8 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-04 | Cadastrar e consultar viagens | Essencial | Parcial |
 | RF-05 | Editar ou excluir viagem | Essencial | Implementado |
 | RF-06 | Consultar detalhes de locais e atividades | Essencial | Parcial |
-| RF-07 | Visualizar Feed Explorar | Essencial | Não implementado |
-| RF-08 | Adicionar atração ao carrinho | Essencial | Não implementado |
+| RF-07 | Visualizar Feed Explorar | Essencial | Implementado |
+| RF-08 | Adicionar atração ao carrinho | Essencial | Implementado |
 | RF-09 | Gerenciar itens não alocados | Essencial | Não implementado |
 | RF-10 | Definir restrições de horário | Importante | Não implementado |
 | RF-11 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Não implementado |
@@ -252,7 +252,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 
 > **Situação no backend — Parcial**
 > - Rota: [`GET /trips/{id}/places`](api/trips/list-trip-places.md) lista, paginados, os locais do catálogo `places` usados pelos itinerários e atividades de uma viagem do proprietário (nome, descrição, endereço, região, país, coordenadas; campos ausentes vêm `null`).
-> - Infraestrutura sem rota: `ExternalPlaceClient` consulta o Foursquare Places (`places/{id}` e `places/search`) com cache em memória. Nenhum controller o usa ainda.
+> - Infraestrutura sem rota: `ExternalPlaceClient` consulta o Foursquare Places (`places/{id}` e `places/search`) com cache em memória. O RF-07 usa a busca no feed. A API de detalhe continua pendente.
 > - Banco (V2): `places` ganhou categoria, interesse, bairro, foto, duração estimada e nível de preço (nulo = "Não informado"); `place_opening_hours` guarda os horários por dia da semana.
 > - Lacunas: não há rota de detalhe de um local, e `GET /trips/{id}/places` ainda não devolve esses campos, os horários nem a origem do dado (`source`, `external_id`, `source_url`). Excluir um local preserva nome e coordenadas das atividades (`place_id` passa a `NULL`).
 
@@ -274,9 +274,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 1, sem viagem selecionada: solicitar criar ou escolher uma (RF-04). Passo 3, nenhum local compatível com o filtro: oferecer limpar o filtro.
   2. Passo 2, fonte externa indisponível: usar dados disponíveis ou informar a falha; não inventar locais, horários ou preços.
 
-> **Situação no backend — Não implementado**
-> - Não há rota de feed. `ExternalPlaceClient.searchPlaces` (Foursquare, com cache) é a base prevista para a consulta. Fonte indisponível já é mapeada para `503 External place source unavailable` pelo `ApiExceptionHandler`.
-> - Banco pronto para o filtro: `places.category`, `places.interest_code` e `trip_interests` (RF-16). Para marcar os locais já adicionados, o feed consulta `cart_items` e `activities` da viagem. O destino vem de `trips.destination_place_id` ou das paradas.
+> **Situação no backend — Implementado.** O [Feed Explorar](api/trips/explore-trip.md) consulta o Foursquare para o destino fixo ou uma parada da viagem, combina categoria com interesses salvos e indica locais presentes no carrinho ou no roteiro. O card expõe a referência externa para inclusão. A consulta individual continua no escopo do RF-06.
 
 ### RF-08 — Adicionar atração ao carrinho
 
@@ -296,7 +294,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, duração inválida ou dia fora da viagem: solicitar correção, sem adicionar.
   2. Passo 4, local já adicionado à viagem: sinalizar e não duplicar sem confirmação.
 
-> **Situação no backend — Não implementado (tabela pronta).** Não há rota. A tabela `cart_items` (V2) guarda o item com nome, local, duração confirmada (1–1440 min) e dia opcional (sem dia = carrinho global). Item com dia **e** horário vai direto para `activities`. Não há unicidade por local, já que o RF permite duplicar após confirmação.
+> **Situação no backend — Implementado.** A [inclusão de atração](api/trips/add-cart-item.md) aceita um local do catálogo ou do feed e grava no carrinho global, no carrinho do dia ou diretamente no roteiro. Retorna o total de itens não alocados e exige confirmação para duplicatas e para avisos de sobreposição ou de horário fora da janela diária.
 
 ### RF-09 — Gerenciar itens não alocados
 
@@ -465,8 +463,10 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-03 | `PATCH /users/me`, `GET /users/{id}` | [update-my-profile](api/users/update-my-profile.md), [get-public-profile](api/users/get-public-profile.md) | `UserApiTest`, `UserProfileApiTest` |
 | RF-04 | `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
 | RF-05 | `PATCH /trips/{id}`, `GET /trips/{id}/delete-preview`, `DELETE /trips/{id}`, `PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}` | [update-trip](api/trips/update-trip.md), [preview-trip-deletion](api/trips/preview-trip-deletion.md), [delete-trip](api/trips/delete-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT`, `DatabaseMigrationIT` |
-| RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
-| RF-07–RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
+| RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota de detalhe) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
+| RF-07 | `GET /trips/{id}/explore` | [Feed Explorar](api/trips/explore-trip.md) | `ExploreServiceTest`, `ExploreApiTest`, `ExternalPlaceClientTest` |
+| RF-08 | `POST /trips/{id}/cart-items` | [Incluir atração](api/trips/add-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `PlanningApiExceptionHandlerTest` |
+| RF-09–RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
 | RF-12, RF-13 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | Testes de API e PostgreSQL |
 | RF-14 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | Testes de API |
 
@@ -478,13 +478,13 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RN-02 | E-mail e nome de usuário são únicos, sem diferenciar maiúsculas e minúsculas. O e-mail vem do token Firebase, não do cliente. | RF-01 | Aplicada |
 | RN-03 | Toda funcionalidade de criação ou interação exige sessão válida. | RF-02 | Aplicada: todas as rotas exigem token |
 | RN-04 | O e-mail nunca aparece no perfil público. | RF-03 | Aplicada |
-| RN-05 | Viagens são privadas: só o proprietário consulta, edita, exclui e planeja. | RF-04, RF-05, RF-08–RF-13, RF-16 | Aplicada nas rotas de viagem existentes |
+| RN-05 | Viagens são privadas: só o proprietário consulta, edita, exclui e planeja. | RF-04, RF-05, RF-07–RF-13, RF-16 | Aplicada nas rotas de viagem existentes |
 | RN-06 | A duração da viagem é inclusiva (`fim − início + 1`), e o término não pode preceder o início. | RF-04 | Aplicada |
 | RN-07 | Mudar o período não pode deixar planejamento de fora; o usuário realoca ou remove antes. | RF-05 | Aplicada para itinerários (`409` + trigger) |
 | RN-08 | A exclusão de viagem exige confirmação e remove roteiros e itens de carrinho vinculados. | RF-05 | Aplicada (cascata até atividades) |
-| RN-09 | Não inventar locais, horários, preços ou disponibilidade; dados ausentes são sinalizados como "Não informado". | RF-06, RF-07, RF-11 | — |
-| RN-10 | Um local não é duplicado na mesma viagem sem confirmação. | RF-08 | — |
-| RN-11 | Item sem dia vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, para o roteiro do dia. | RF-08, RF-09 | Modelada (`cart_items` × `activities`) |
+| RN-09 | Não inventar locais, horários, preços ou disponibilidade; dados ausentes são sinalizados como "Não informado". | RF-06, RF-07, RF-11 | O feed sinaliza campos indisponíveis com nulos ou listas vazias |
+| RN-10 | Um local não é duplicado na mesma viagem sem confirmação. | RF-08 | Aplicada na inclusão de atrações |
+| RN-11 | Item sem dia vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, para o roteiro do dia. | RF-08, RF-09 | Aplicada na inclusão de atrações |
 | RN-12 | A janela de uma restrição não pode ser menor que a duração da visita. | RF-10 | Garantida por CHECK |
 | RN-13 | Cada dia tem horário de saída (padrão 08:00) e de retorno (padrão 20:00); a saída deve ser anterior ao retorno. | RF-11, RF-12, RF-13 | Garantida pelo banco (padrões + CHECK) |
 | RN-14 | A geração inteligente nunca exclui itens nem excede silenciosamente o horário de retorno; falha preserva o roteiro anterior. | RF-11 | — |
@@ -499,10 +499,10 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 
 | ID | Questão ou divergência | RFs |
 | --- | --- | --- |
-| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04, RF-07 |
+| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04 |
 | Q-03 | A tabela `terms_acceptances` existe, mas `POST /auth/register` ainda não recebe nem grava o aceite. Qual versão vigente dos documentos o frontend deve enviar? | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
-| Q-08 | Qual será a fonte do Feed Explorar e do detalhe (Foursquare via `ExternalPlaceClient`?) e como as categorias do provedor serão mapeadas para `interests`? O nível de preço 1–4 basta para "custos"? | RF-06, RF-07 |
+| Q-08 | Qual será a fonte do detalhe? O nível de preço 1–4 basta para "custos"? | RF-06 |
 | Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-11) e mapa (RF-15)? | RF-11, RF-15 |
 | Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
 | Q-11 | As definições dos RNFs não estão no repositório. | Todos |
