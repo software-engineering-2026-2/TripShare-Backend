@@ -12,7 +12,7 @@ public interface PlaceRepository extends JpaRepository<Place, UUID> {
     @Query("""
             SELECT p FROM Place p
             WHERE p.id IN (SELECT i.place.id FROM Itinerary i WHERE i.trip.id = :tripId)
-               OR p.id IN (SELECT a.place.id FROM Activity a WHERE a.itineraryDay.itinerary.trip.id = :tripId)
+               OR p.id IN (SELECT a.place.id FROM Activity a WHERE a.itineraryDay.trip.id = :tripId)
             ORDER BY p.name, p.id
             """)
     Page<Place> findUsedByTrip(UUID tripId, Pageable pageable);

@@ -44,7 +44,7 @@ A mudança OpenSpec anterior de locais descreve o modelo antigo com `destination
 
 ## Risks / Trade-offs
 
-- [RF-001 original também cita atividades] → Registrar o recorte aprovado; não declarar o requisito integralmente concluído antes da entrega do RF-02.
+- [Dias e atividades dependem de uma entrega própria] → Esta entrega cobre o gerenciamento de viagens e paradas (RF-04 e RF-05). A montagem manual e o gerenciamento de atividades ficam no RF-12 e no RF-13, respectivamente.
 - [H2 não executa os triggers PostgreSQL] → Cobrir período, rollback e cascatas com Testcontainers, além dos testes de API.
 - [Atualizações concorrentes de itinerários não possuem versionamento próprio] → Manter a semântica atual, sem prometer detecção de toda edição concorrente; testar a integridade dos períodos no PostgreSQL.
 - [Locais existentes podem não cobrir todas as paradas] → Permitir criação manual com nome e `placeId` nulo, sem depender de rede.

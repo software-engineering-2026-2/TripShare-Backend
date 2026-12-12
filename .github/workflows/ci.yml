@@ -37,7 +37,7 @@ jobs:
           cache-dependency-path: trip.share/pom.xml
 
       - name: Build executable JAR
-        run: ./mvnw -B -ntp clean package -DskipTests
+        run: bash ../.github/scripts/run-maven.sh clean package -DskipTests
 
       - name: Upload executable JAR
         uses: actions/upload-artifact@v6
@@ -74,7 +74,7 @@ jobs:
 
       - name: Validate database migrations and integrity
         run: >-
-          ./mvnw -B -ntp -Pdatabase-it -Dit.test=DatabaseMigrationIT
+          bash ../.github/scripts/run-maven.sh -Pdatabase-it -Dit.test=DatabaseMigrationIT
           clean test-compile failsafe:integration-test failsafe:verify
 
       - name: Upload database validation reports
@@ -108,7 +108,7 @@ jobs:
         run: docker info
 
       - name: Run all tests
-        run: ./mvnw -B -ntp clean verify -Pdatabase-it -DfailIfNoTests=true
+        run: bash ../.github/scripts/run-maven.sh clean verify -Pdatabase-it -DfailIfNoTests=true
 
       - name: Upload full test reports
         if: always()

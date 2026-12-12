@@ -6,6 +6,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +61,7 @@ class TripManagementPostgresIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired DataSource dataSource;
     @MockitoBean FirebaseTokenService tokens;
+    @Autowired tools.jackson.databind.json.JsonMapper json;
 
     @BeforeEach
     void seed() {
@@ -101,6 +105,164 @@ class TripManagementPostgresIT {
     }
 
     @Test
+    void dailyItinerary_lifecyclePreservesPlanningAndRejectsStaleWrites() throws Exception {
+        String created = mvc.perform(post("/trips").header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Roteiro diário","startDate":"2031-05-01","endDate":"2031-05-01"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        String tripPath = "/trips/" + json.readTree(created).get("id").asText();
+        String daysPath = tripPath + "/days";
+        String listed = mvc.perform(get(daysPath).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(0))
+                .andExpect(jsonPath("$.days.length()").value(1))
+                .andExpect(jsonPath("$.days[0].date").value("2031-05-01"))
+                .andReturn().getResponse().getContentAsString();
+        String day = json.readTree(listed).get("days").get(0).get("id").asText();
+        String detailPath = daysPath + "/" + day;
+        mvc.perform(get(detailPath).header("Authorization", "Bearer other")).andExpect(status().isForbidden());
+
+        String payload = """
+                {"revision":0,"days":[{"dayId":"%s","departureTime":"08:00","returnTime":"20:00",
+                 "activities":[{"name":"Passeio","startsAt":"23:30","durationMinutes":60,"position":0}]}]}
+                """.formatted(day);
+        String conflict = mvc.perform(put(daysPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.warnings[0].code").value("OUTSIDE_DAY_WINDOW"))
+                .andReturn().getResponse().getContentAsString();
+        mvc.perform(get(detailPath).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.day.activities.length()").value(0));
+        var confirmed = (tools.jackson.databind.node.ObjectNode) json.readTree(payload);
+        confirmed.put("confirmation", json.readTree(conflict).get("confirmation").asText());
+        mvc.perform(put(daysPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(confirmed)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1))
+                .andExpect(jsonPath("$.days[0].activities[0].endsAt").value("2031-05-02T00:30:00"));
+        mvc.perform(patch(tripPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"endDate\":\"2031-05-03\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(daysPath).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(2))
+                .andExpect(jsonPath("$.days.length()").value(3)).andExpect(jsonPath("$.days[0].id").value(day));
+        mvc.perform(put(daysPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(confirmed)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.revision").value(2));
+        mvc.perform(patch(tripPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"startDate\":\"2031-05-02\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.dates[0]").value("2031-05-01"));
+        mvc.perform(delete(detailPath + "/activities?confirm=true&revision=2").header("Authorization", "Bearer owner"))
+                .andExpect(status().isNoContent());
+        mvc.perform(patch(tripPath).header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"startDate\":\"2031-05-02\",\"endDate\":\"2031-05-04\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(get(detailPath).header("Authorization", "Bearer owner")).andExpect(status().isNotFound());
+        mvc.perform(get(daysPath).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(4))
+                .andExpect(jsonPath("$.days.length()").value(3))
+                .andExpect(jsonPath("$.days[0].date").value("2031-05-02"))
+                .andExpect(jsonPath("$.days[2].date").value("2031-05-04"));
+    }
+
+    @Test
+    void dailyItinerary_movesCartItemAtomicallyAndRejectsForeignDays() throws Exception {
+        String daysPath = PATH + "/days";
+        UUID source = dayId("2030-01-12");
+        UUID target = dayId("2030-01-14");
+        UUID item = UUID.fromString("80000000-0000-0000-0000-000000000002");
+        String schedule = """
+                {"revision":0,"days":[{"dayId":"%s","departureTime":"08:00","returnTime":"20:00",
+                 "activities":[{"cartItemId":"%s","startsAt":"17:00","position":0}]}]}
+                """.formatted(source, item);
+
+        UUID foreign = UUID.randomUUID();
+        String foreignDay = schedule.replace(source.toString(), foreign.toString());
+        saveDays(daysPath, foreignDay).andExpect(status().isNotFound());
+        saveDays(daysPath, schedule.replace("17:00", "16:30")).andExpect(status().isBadRequest());
+        assertThat(count("SELECT count(*) FROM cart_items WHERE id=?", item)).isOne();
+
+        String scheduled = saveDays(daysPath, schedule).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].activities[0].timeConstraint").value("WINDOW"))
+                .andReturn().getResponse().getContentAsString();
+        UUID activity = UUID.fromString(json.readTree(scheduled).at("/days/0/activities/0/id").asText());
+        assertThat(count("SELECT count(*) FROM cart_items WHERE id=?", item)).isZero();
+
+        String move = """
+                {"revision":1,"days":[
+                 {"dayId":"%s","departureTime":"08:00","returnTime":"20:00","activities":[]},
+                 {"dayId":"%s","departureTime":"08:00","returnTime":"20:00",
+                  "activities":[{"activityId":"%s","startsAt":"17:30","position":0}]}]}
+                """.formatted(source, target, activity);
+        saveDays(daysPath, move).andExpect(status().isOk());
+        assertThat(count("SELECT count(*) FROM activities WHERE id=? AND itinerary_day_id=?", activity, target)).isOne();
+        String returnToCart = """
+                {"revision":2,"days":[{"dayId":"%s","departureTime":"08:00","returnTime":"20:00","activities":[]}],
+                 "returnToCartActivityIds":["%s"]}
+                """.formatted(target, activity);
+
+        jdbc.execute("CREATE TABLE activity_deletion_guard (activity_id uuid REFERENCES activities(id) DEFERRABLE INITIALLY DEFERRED)");
+        try {
+            jdbc.update("INSERT INTO activity_deletion_guard VALUES (?)", activity);
+            saveDays(daysPath, returnToCart).andExpect(status().isInternalServerError());
+            assertThat(count("SELECT count(*) FROM activities WHERE id=?", activity)).isOne();
+            assertThat(count("SELECT count(*) FROM cart_items WHERE name='Sunset viewpoint'")).isZero();
+        } finally {
+            jdbc.execute("DROP TABLE activity_deletion_guard");
+        }
+        saveDays(daysPath, returnToCart).andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(3));
+        assertThat(count("SELECT count(*) FROM activities WHERE id=?", activity)).isZero();
+        assertThat(count("""
+                SELECT count(*) FROM cart_items WHERE name='Sunset viewpoint' AND itinerary_day_id IS NULL
+                AND duration_minutes=60 AND time_constraint='WINDOW' AND constraint_start='17:00'
+                AND constraint_end='19:00'
+                """)).isOne();
+    }
+
+    @Test
+    void concurrentShrinkAndSave_sameDate_onlyOneMutationCommits() throws Exception {
+        jdbc.update("DELETE FROM itineraries WHERE id=?", BEACH);
+        UUID lastDay = dayId("2030-01-14");
+        String payload = """
+                {"revision":0,"days":[{"dayId":"%s","departureTime":"08:00","returnTime":"20:00",
+                 "activities":[{"name":"Novo plano","startsAt":"10:00","durationMinutes":60,"position":0}]}]}
+                """.formatted(lastDay);
+        var executor = Executors.newFixedThreadPool(2);
+        var ready = new CountDownLatch(2);
+        try {
+            var shrink = executor.submit(() -> {
+                ready.countDown();
+                if (!ready.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent save did not start");
+                return edit("{\"endDate\":\"2030-01-13\"}").andReturn().getResponse().getStatus();
+            });
+            var save = executor.submit(() -> {
+                ready.countDown();
+                if (!ready.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Concurrent shrink did not start");
+                return saveDays(PATH + "/days", payload).andReturn().getResponse().getStatus();
+            });
+            int shrinkStatus = shrink.get(15, TimeUnit.SECONDS);
+            assertThat(java.util.List.of(shrinkStatus, save.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+            assertThat(count("SELECT count(*) FROM itinerary_days WHERE id=?", lastDay))
+                    .isEqualTo(shrinkStatus == 200 ? 0 : 1);
+            assertThat(count("SELECT count(*) FROM activities WHERE itinerary_day_id=?", lastDay))
+                    .isEqualTo(shrinkStatus == 200 ? 0 : 1);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private UUID dayId(String date) {
+        return jdbc.queryForObject("SELECT id FROM itinerary_days WHERE trip_id=? AND day=CAST(? AS date)",
+                UUID.class, TRIP, date);
+    }
+
+    private ResultActions saveDays(String path, String payload) throws Exception {
+        return mvc.perform(put(path).header("Authorization", "Bearer owner")
+                .contentType(MediaType.APPLICATION_JSON).content(payload));
+    }
+
+    @Test
     void previewPaginatesItinerariesWithDayAndActivityCounts() throws Exception {
         preview("").andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))
@@ -110,11 +272,14 @@ class TripManagementPostgresIT {
                 .andExpect(jsonPath("$.content[0].name").value("Demo City"))
                 .andExpect(jsonPath("$.content[0].startDate").value("2030-01-10"))
                 .andExpect(jsonPath("$.content[0].endDate").value("2030-01-12"))
-                .andExpect(jsonPath("$.content[0].dayCount").value(2))
+                .andExpect(jsonPath("$.content[0].dayCount").value(3))
                 .andExpect(jsonPath("$.content[0].activityCount").value(2))
                 .andExpect(jsonPath("$.content[1].id").value(BEACH.toString()))
-                .andExpect(jsonPath("$.content[1].dayCount").value(1))
-                .andExpect(jsonPath("$.content[1].activityCount").value(1));
+                .andExpect(jsonPath("$.content[1].dayCount").value(3))
+                .andExpect(jsonPath("$.content[1].activityCount").value(1))
+                .andExpect(jsonPath("$.dayCount").value(5))
+                .andExpect(jsonPath("$.activityCount").value(3))
+                .andExpect(jsonPath("$.cartItemCount").value(2));
         preview("?page=1&size=1").andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.size").value(1))
@@ -170,9 +335,13 @@ class TripManagementPostgresIT {
     }
 
     private void assertTripIntact() {
+        assertTripIntact(5);
+    }
+
+    private void assertTripIntact(int expectedDays) {
         assertThat(count("SELECT count(*) FROM trips WHERE id=?", TRIP)).isOne();
         assertThat(count("SELECT count(*) FROM itineraries WHERE trip_id=?", TRIP)).isEqualTo(2);
-        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(expectedDays);
         assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
     }
 
@@ -207,7 +376,7 @@ class TripManagementPostgresIT {
                 """).andExpect(status().isOk())
                 .andExpect(jsonPath("$.durationDays").value(12))
                 .andExpect(jsonPath("$.name").value("Extended trip"));
-        assertTripIntact();
+        assertTripIntact(12);
     }
 
     @Test

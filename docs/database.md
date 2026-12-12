@@ -6,14 +6,13 @@ ranking). `V2__model_planning_requirements.sql` acrescenta o que os requisitos `
 [especificação](especificacao-do-projeto.md) exigem: aceite de termos, destino opcional, detalhes e horários
 de locais, interesses e preferências, carrinho, restrições de horário, janela diária e duração das atividades.
 
-A cadeia de planejamento é `trips → itineraries → itinerary_days → activities`. Os itens ainda sem horário
+A V3 vincula os dias diretamente à viagem. A cadeia do roteiro é `trips → itinerary_days → activities`. As paradas (`itineraries`) também pertencem à viagem. Os itens ainda sem horário
 ficam em `cart_items` (carrinho global da viagem ou carrinho de um dia). `places` é o catálogo de locais
 (cidades ou pontos de interesse), `interests` é a lista de referência de interesses e `auth`/`users`
 guardam a identidade Firebase e o perfil.
 
 As entidades JPA de `trip.share/.../models/` mapeiam todas as tabelas e são validadas pelo Hibernate
-(`ddl-auto=validate`) na inicialização. As tabelas da V2 ainda **não têm API**: o banco está pronto para
-as rotas dos RFs correspondentes.
+(`ddl-auto=validate`) na inicialização. O roteiro diário possui [rotas de consulta e salvamento](api/README.md).
 
 ## Executar
 
@@ -85,13 +84,18 @@ O Maven do migrador opera offline, com dependências previamente resolvidas dura
 |---|---|
 | V1 | Esquema completo: identidade, catálogo de locais, planejamento de viagens, triggers de `updated_at` e de períodos |
 | V2 | Requisitos de planejamento: `terms_acceptances`, `interests` (com as 7 linhas de referência), `trip_interests`, `place_opening_hours`, `cart_items`; colunas novas em `places`, `trips`, `itinerary_days` e `activities`; migra atividades sem horário para o carrinho e substitui `activities.ends_at` por `duration_minutes` |
+| V3 | Dias vinculados à viagem, consolidação de duplicatas, preenchimento de datas ausentes, revisão do roteiro, posição das atividades e preservação de coordenadas e estimativas no carrinho. |
 
 O histórico fica em `flyway_schema_history`. Cada inicialização valida checksums e aplica apenas
 versões pendentes, sob o bloqueio de migração do Flyway. `clean` e baseline automática estão
 desabilitados. Migrações fora de ordem, scripts com nome inválido, versões ausentes/mais recentes no
 banco e checksums diferentes interrompem a execução. Hibernate usa `validate`: não cria nem modifica tabelas.
 
-Para evoluir, adicione `V3__description.sql`, depois V4 etc. Nunca edite migrations já aplicadas.
+Para evoluir, adicione `V4__description.sql` e siga a ordem de versões. Nunca edite migrations já aplicadas.
+
+A V3 consolida dias legados repetidos da mesma viagem quando suas janelas são iguais.
+Atividades e itens do carrinho são transferidos ao dia canônico antes da remoção das duplicatas.
+Janelas conflitantes interrompem a migração e devem ser resolvidas antes de aplicar a V3.
 Uma migration PostgreSQL transacional com erro é revertida; investigue antes de repetir. Não use
 `repair` para esconder divergências de scripts.
 
@@ -139,7 +143,7 @@ destino fixo. Nunca use essas contas em produção.
 | `trips` | Viagem como um todo: nome, origem, período e destino fixo opcional (RF-04) | `users` |
 | `trip_interests` | Preferências opcionais da viagem (RF-16) | `trips`, `interests` |
 | `itineraries` | Cada parada da viagem (ex.: "Lisboa"), com período próprio e local opcional do catálogo | `trips` |
-| `itinerary_days` | Um registro por data do itinerário, com horário de saída e retorno (padrão 08:00–20:00) | `itineraries` |
+| `itinerary_days` | Um registro por data da viagem, com horário de saída e retorno (padrão 08:00–20:00) | `trips` |
 | `activities` | Atividade agendada em um dia: horário de início, duração, restrição e estimativas | `itinerary_days` |
 | `cart_items` | Item não alocado: sem dia (carrinho global) ou com dia e sem horário (carrinho do dia), com duração e restrição (RF-08–RF-10) | `trips`, `itinerary_days` |
 
@@ -188,11 +192,10 @@ Decisões de modelagem:
 - A forma da restrição de horário é verificada por CHECK nas duas tabelas, inclusive janela ≥ duração.
 - Regras entre tabelas, garantidas por trigger com `SQLSTATE 23514` (`check_violation`):
   1. O período de `itineraries` fica dentro do período da `trip` (`trg_itineraries_period`).
-  2. `itinerary_days.day` fica dentro do período do itinerário (`trg_itinerary_days_period`).
-  3. Encurtar uma viagem que deixaria itinerários de fora é bloqueado (`trg_trips_period`).
-  4. Encurtar um itinerário que deixaria dias de fora é bloqueado (`trg_itineraries_period`).
-  5. O dia de um item do carrinho pertence a um itinerário da mesma viagem (`trg_cart_items_day`).
-  Antes de encurtar, ajuste ou remova os filhos na mesma transação.
+  2. `itinerary_days.day` fica dentro do período da viagem (`trg_itinerary_days_period`).
+  3. Encurtar uma viagem que deixaria paradas ou dias de fora é bloqueado (`trg_trips_period`).
+  4. O dia de um item do carrinho pertence à mesma viagem (`trg_cart_items_day`).
+  O serviço preserva dias planejados e devolve `409` com as datas em conflito. Para reduzir o período, ajuste as paradas e libere os dias afetados.
 - Sobreposição de horários entre atividades do mesmo dia, excesso sobre o horário de retorno e horário fora do
   funcionamento **não** são verificados pelo banco: pelos RFs, geram aviso na aplicação, não bloqueio.
 - Firebase é responsável pelas credenciais e tokens. Não persistir senhas, tokens originais ou chaves de serviço.
@@ -203,7 +206,7 @@ Decisões de modelagem:
 |---|---|
 | Excluir `users` | Remove suas viagens, toda a cadeia abaixo e seus aceites de termos (`ON DELETE CASCADE`) |
 | Excluir `trips` | Remove itinerários, dias, atividades, itens do carrinho e preferências |
-| Excluir `itineraries` | Remove dias e atividades; os itens do carrinho desses dias voltam ao carrinho global |
+| Excluir `itineraries` | Remove a parada e preserva dias, atividades e carrinho |
 | Excluir `itinerary_days` | Remove atividades; os itens do carrinho do dia voltam ao carrinho global (`SET NULL`) |
 | Excluir `places` | Bloqueado se for destino de uma viagem. Caso contrário, remove seus horários, e `place_id` de itinerários, atividades e itens do carrinho vira `NULL`, preservando nome e coordenadas próprios |
 | Excluir `interests` | Bloqueado se usado em preferências; `places.interest_code` vira `NULL` |
@@ -222,22 +225,20 @@ ORDER BY start_date DESC, id
 LIMIT 20;
 
 -- Roteiro completo de uma viagem, em ordem cronológica, com o "dia N".
-SELECT i.name AS itinerary, d.day, d.day - t.start_date + 1 AS day_number,
+SELECT d.day, d.day - t.start_date + 1 AS day_number,
        a.starts_at, a.duration_minutes, a.name AS activity
 FROM trips t
-JOIN itineraries i ON i.trip_id = t.id
-JOIN itinerary_days d ON d.itinerary_id = i.id
+JOIN itinerary_days d ON d.trip_id = t.id
 LEFT JOIN activities a ON a.itinerary_day_id = d.id
 WHERE t.id = :'trip_id'::uuid
-ORDER BY d.day, a.starts_at NULLS LAST, a.name;
+ORDER BY d.day, a.starts_at NULLS LAST, a.position, a.id;
 
 -- Pontos do mapa: coordenadas da atividade ou, na falta, do local do catálogo.
 SELECT a.id, a.name, coalesce(a.latitude, p.latitude) AS latitude, coalesce(a.longitude, p.longitude) AS longitude
 FROM activities a
 JOIN itinerary_days d ON d.id = a.itinerary_day_id
-JOIN itineraries i ON i.id = d.itinerary_id
 LEFT JOIN places p ON p.id = a.place_id
-WHERE i.trip_id = :'trip_id'::uuid
+WHERE d.trip_id = :'trip_id'::uuid
   AND coalesce(a.latitude, p.latitude) IS NOT NULL;
 
 -- Itens não alocados (RF-09): carrinho global primeiro, depois o de cada dia (idx_cart_items_trip).
@@ -293,7 +294,7 @@ erDiagram
     places ||--o{ place_opening_hours : opens
     trips ||--o{ itineraries : has
     places |o--o{ itineraries : locates
-    itineraries ||--o{ itinerary_days : "divided into"
+    trips ||--o{ itinerary_days : "has days"
     itinerary_days ||--o{ activities : schedules
     places |o--o{ activities : references
     trips ||--o{ cart_items : "global cart"
@@ -319,7 +320,7 @@ erDiagram
     }
     itinerary_days {
         uuid id PK
-        uuid itinerary_id FK
+        uuid trip_id FK
         date day
         time departure_time
         time return_time

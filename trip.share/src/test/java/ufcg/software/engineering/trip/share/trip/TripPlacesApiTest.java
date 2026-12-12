@@ -94,15 +94,10 @@ class TripPlacesApiTest {
     }
 
     private void insertActivity(UUID itineraryId, Place place) {
-        UUID dayId = jdbc.queryForList("SELECT id FROM itinerary_days WHERE itinerary_id = ?", UUID.class, itineraryId)
-                .stream().findFirst().orElseGet(() -> {
-                    UUID id = UUID.randomUUID();
-                    jdbc.update("""
-                            INSERT INTO itinerary_days (id, itinerary_id, day, created_at, updated_at)
-                            VALUES (?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                            """, id, itineraryId, START);
-                    return id;
-                });
+        UUID dayId = jdbc.queryForObject("""
+                SELECT d.id FROM itinerary_days d JOIN itineraries i ON i.trip_id = d.trip_id
+                WHERE i.id = ? AND d.day = ?
+                """, UUID.class, itineraryId, START);
         jdbc.update("""
                 INSERT INTO activities (id, itinerary_day_id, place_id, name, starts_at, duration_minutes,
                                         created_at, updated_at)

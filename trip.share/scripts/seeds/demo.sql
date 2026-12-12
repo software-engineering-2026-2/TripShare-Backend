@@ -54,10 +54,12 @@ INSERT INTO itineraries (id, trip_id, place_id, name, description, start_date, e
      '30000000-0000-0000-0000-000000000002', 'Demo Beach Town', 'Rest days by the sea.', '2030-01-12', '2030-01-14')
 ON CONFLICT DO NOTHING;
 
-INSERT INTO itinerary_days (id, itinerary_id, day) VALUES
-    ('50000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', '2030-01-10'),
-    ('50000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', '2030-01-11'),
-    ('50000000-0000-0000-0000-000000000003', '60000000-0000-0000-0000-000000000002', '2030-01-13')
+INSERT INTO itinerary_days (id, trip_id, day) VALUES
+    ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', '2030-01-10'),
+    ('50000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001', '2030-01-11'),
+    ('50000000-0000-0000-0000-000000000004', '40000000-0000-0000-0000-000000000001', '2030-01-12'),
+    ('50000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000001', '2030-01-13'),
+    ('50000000-0000-0000-0000-000000000005', '40000000-0000-0000-0000-000000000001', '2030-01-14')
 ON CONFLICT DO NOTHING;
 
 -- The trip has two stops, so it has no fixed destination (trips.destination_place_id stays NULL).
@@ -67,11 +69,11 @@ INSERT INTO trip_interests (trip_id, interest_code) VALUES
 ON CONFLICT DO NOTHING;
 
 INSERT INTO activities (id, itinerary_day_id, place_id, name, description, starts_at, duration_minutes) VALUES
-    ('70000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001',
+    ('70000000-0000-0000-0000-000000000001', (SELECT id FROM itinerary_days WHERE trip_id = '40000000-0000-0000-0000-000000000001' AND day = '2030-01-10'),
      '30000000-0000-0000-0000-000000000003', 'Demo Museum', 'Demo data. Coordinates are pending.', '10:00', 120),
-    ('70000000-0000-0000-0000-000000000002', '50000000-0000-0000-0000-000000000002',
+    ('70000000-0000-0000-0000-000000000002', (SELECT id FROM itinerary_days WHERE trip_id = '40000000-0000-0000-0000-000000000001' AND day = '2030-01-11'),
      NULL, 'Walk downtown', 'Demo data without a catalog place.', '15:00', 90),
-    ('70000000-0000-0000-0000-000000000003', '50000000-0000-0000-0000-000000000003',
+    ('70000000-0000-0000-0000-000000000003', (SELECT id FROM itinerary_days WHERE trip_id = '40000000-0000-0000-0000-000000000001' AND day = '2030-01-13'),
      NULL, 'Beach day', 'Demo data with a long free slot.', '09:00', 240)
 ON CONFLICT DO NOTHING;
 
@@ -79,7 +81,7 @@ ON CONFLICT DO NOTHING;
 INSERT INTO cart_items (id, trip_id, itinerary_day_id, name, description, duration_minutes,
                         time_constraint, constraint_start, constraint_end) VALUES
     ('80000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001',
-     '50000000-0000-0000-0000-000000000003', 'Beach volleyball', 'Demo data without a time yet.', 60, 'FREE', NULL, NULL),
+     (SELECT id FROM itinerary_days WHERE trip_id = '40000000-0000-0000-0000-000000000001' AND day = '2030-01-13'), 'Beach volleyball', 'Demo data without a time yet.', 60, 'FREE', NULL, NULL),
     ('80000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001',
      NULL, 'Sunset viewpoint', 'Demo data with a visit window.', 60, 'WINDOW', '17:00', '19:00')
 ON CONFLICT DO NOTHING;

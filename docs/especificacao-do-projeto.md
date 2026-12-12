@@ -70,9 +70,9 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | --- | --- | --- |
 | Viagem | Planejamento privado de um usuário, com título, destino e período (datas de início e término). A duração em dias inclui as duas datas. | Tabela `trips` (`name`, `origin`, `start_date`, `end_date`, `destination_place_id` opcional). |
 | Itinerário / parada | Trecho da viagem em um destino (ex.: "Lisboa"), com período próprio dentro da viagem. | Tabela `itineraries`, ligada opcionalmente a um local de `places`. CRUD em `/trips/{id}/itineraries`. |
-| Dia | Data da viagem. Cada dia possui um roteiro, criado vazio com a viagem. | Tabela `itinerary_days` (um registro por data de um itinerário). Sem API. |
-| Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). Sem API. |
-| Atividade | Item do roteiro: um local do catálogo ou uma atividade manual (nome e, opcionalmente, localização), com horário, duração e observações. | Tabela `activities` (`starts_at` e `duration_minutes` obrigatórios, término calculado, `description` = observações, coordenadas, `place_id` opcional). Sem API. |
+| Dia | Data da viagem. Cada dia possui um roteiro, criado vazio com a viagem. | Tabela `itinerary_days` (um registro por data da viagem). Consultas e edição em [roteiros diários](api/README.md). |
+| Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). [API do dia](api/days/get-day.md). |
+| Atividade | Item do roteiro: um local do catálogo ou uma atividade manual (nome e, opcionalmente, localização), com horário, duração e observações. | Tabela `activities` (`starts_at` e `duration_minutes` obrigatórios, término calculado, `description` = observações, coordenadas, `place_id` opcional). Gerenciada junto com o roteiro diário. |
 | Local | Ponto de interesse (atração, museu, restaurante etc.) ou cidade, com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
 | Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | Não implementado. |
 | Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). Sem API. |
@@ -100,9 +100,9 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-09 | Gerenciar itens não alocados | Essencial | Não implementado |
 | RF-10 | Definir restrições de horário | Importante | Não implementado |
 | RF-11 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Não implementado |
-| RF-12 | Gerar roteiro manualmente | Essencial | Não implementado |
-| RF-13 | Gerenciar e salvar atividades do roteiro | Essencial | Não implementado |
-| RF-14 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Não implementado |
+| RF-12 | Gerar roteiro manualmente | Essencial | Implementado |
+| RF-13 | Gerenciar e salvar atividades do roteiro | Essencial | Implementado |
+| RF-14 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Parcial |
 | RF-15 | Visualizar roteiro no mapa | Essencial | Não implementado |
 | RF-16 | Definir preferências de viagem | Desejável | Não implementado |
 
@@ -207,7 +207,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 > - Rotas: [`POST /trips`](api/trips/create-trip.md) recebe `name`, `origin` (opcional), `startDate` e `endDate`, calcula `durationDays` (inclusivo) e recusa término anterior ao início (`400`); o dono é o usuário do token. [`GET /trips`](api/trips/list-trips.md) lista, paginadas, as viagens do usuário, e [`GET /trips/{id}`](api/trips/get-trip.md) consulta uma delas.
 > - Paradas (destinos): [`/trips/{id}/itineraries`](api/README.md) cria, lista, consulta, edita e exclui itinerários manuais, com local opcional do catálogo e período dentro da viagem.
 > - Lacunas: o destino fixo **opcional** já existe no banco (`trips.destination_place_id`, V2), mas a API ainda não o recebe; não há identificação nem desambiguação de destino (fluxo alternativo 1).
-> - Divergência: a viagem tem `origin` (cidade de partida), que não aparece no RF. A criação grava só `trips`: nenhum dia ou roteiro é criado (ver RF-12).
+> - Divergência: a viagem tem `origin` (cidade de partida), que não aparece no RF. A criação grava um roteiro vazio por data da viagem (RF-12).
 
 ### RF-05 — Editar ou excluir viagem
 
@@ -229,9 +229,8 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 
 > **Situação no backend — Implementado**
 > - Rotas: [`PATCH /trips/{id}`](api/trips/update-trip.md), [`GET /trips/{id}/delete-preview`](api/trips/preview-trip-deletion.md) e [`DELETE /trips/{id}?confirm=true`](api/trips/delete-trip.md). As paradas são editadas e excluídas (com `confirm=true`) por [`PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}`](api/README.md).
-> - Atendido: viagem de outro dono → `403`; redução de período que deixaria itinerários de fora → `409` com a lista `conflicts`, sem alterar nada (também garantido por trigger); a prévia lista itinerários com a contagem de dias e atividades; exclusão sem confirmação → `400`; a exclusão remove em cascata itinerários, dias e atividades.
-> - Recorte aprovado pela equipe (entrega `complete-trip-itinerary-management`, em `openspec/changes/`): gerenciamento manual de viagens e itinerários. Dias e atividades ficam para a próxima entrega, que o planejamento da equipe chama de "RF-02"; no catálogo oficial, eles correspondem a RF-12 e RF-13. As APIs atuais não criam dias nem atividades automaticamente.
-> - Observação: a verificação de conflito é feita por itinerário (paradas), não por atividade. Violações de período detectadas pelos triggers, inclusive em corridas concorrentes, retornam `409`. Desde a V2, a exclusão também remove os itens do carrinho e as preferências (cascata no banco), mas a prévia ainda não lista os itens do carrinho (Q-06).
+> - O PATCH preserva os dias mantidos por data, cria os novos e remove os dias retirados sem planejamento. Se o período excluir uma parada, retorna `409` com `conflicts`. Se excluir um dia com atividades, itens vinculados ou horários personalizados, retorna `409` com `dates`.
+> - A prévia agrega dias, atividades e itens do carrinho da viagem e lista as paradas. A exclusão confirmada remove todo o planejamento da viagem em cascata. Excluir uma parada preserva o roteiro diário e o carrinho.
 
 ### RF-06 — Consultar detalhes de locais e atividades
 
@@ -317,7 +316,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, carrinho vazio: informar e orientar o acesso ao Feed Explorar (RF-07).
   2. Passo 3, duração inválida: rejeitar e manter o valor anterior.
 
-> **Situação no backend — Não implementado (tabela pronta).** As duas listas e o contador são consultas sobre `cart_items` (`itinerary_day_id` nulo ou preenchido), indexadas por `idx_cart_items_trip`. O banco garante que o dia pertence à viagem e devolve o item ao carrinho global se o dia for removido. Ao criar a rota, mapeie no `ApiExceptionHandler` a mensagem do trigger `Cart item day must belong to the same trip` (hoje ela cairia no `500` genérico).
+> **Situação no backend — Não implementado (tabela pronta).** As duas listas e o contador são consultas sobre `cart_items` (`itinerary_day_id` nulo ou preenchido), indexadas por `idx_cart_items_trip`. O banco garante que o dia pertence à viagem e devolve o item ao carrinho global se o dia for removido. O salvamento manual permite agendar um item existente ou devolver uma atividade aos não alocados.
 
 ### RF-10 — Definir restrições de horário
 
@@ -375,9 +374,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   4. Salva e apresenta o roteiro; ajustes seguem o RF-13.
 - **Fluxo alternativo:** passo 3, horário inválido ou sobreposição: solicitar correção ou salvar somente após ciência do aviso.
 
-> **Situação no backend — Não implementado**
-> - O banco tem a estrutura: `itinerary_days` (uma linha por data, dentro do período do itinerário, garantido por trigger, com saída e retorno padrão 08:00/20:00) e `activities` (`starts_at` e `duration_minutes` obrigatórios; o término é calculado). **Não há API** para essas tabelas.
-> - Lacunas: o itinerário e os dias **não** são criados automaticamente com a viagem (responsabilidade do serviço); a sobreposição de atividades não é verificada pelo banco (pelo RF, é um aviso).
+> **Situação no backend — Implementado.** A viagem recebe um dia por data do período inclusivo, com roteiro vazio e horários iniciais 08:00–20:00. O proprietário pode [listar os dias](api/days/list-days.md), [consultar um dia](api/days/get-day.md) e [salvar o roteiro](api/days/save-days.md) com início, duração e ordem. A API calcula o término e devolve avisos de horário.
 
 ### RF-13 — Gerenciar e salvar atividades do roteiro
 
@@ -397,7 +394,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, dia fora da viagem, nome vazio, duração inválida ou saída igual ou posterior ao retorno: impedir o salvamento. Atividade manual sem coordenadas fica com localização pendente.
   2. Passo 3, sobreposição ou excesso de tempo: salvar somente após ciência do aviso. Passo 4, falha de gravação ou cancelamento preserva a versão salva.
 
-> **Situação no backend — Não implementado.** Mesmas tabelas e lacunas do RF-12. O banco já garante: dia dentro do itinerário, nome não vazio, duração entre 1 e 1440 minutos, coordenadas completas ou ambas nulas, restrição válida e saída antes do retorno. Devolver uma atividade aos não alocados significa movê-la para `cart_items`, mantendo nome, local, descrição, duração e restrição.
+> **Situação no backend — Implementado.** O [salvamento](api/days/save-days.md) aceita atividades manuais, do catálogo e do carrinho, movimentação entre dias e devolução aos não alocados. A alteração é atômica e exige a revisão atual. Sobreposição e horário fora da janela exigem confirmação. A [limpeza](api/days/clear-day.md) exige confirmação explícita e preserva o dia e sua janela.
 
 ### RF-14 — Visualizar roteiro em timeline e alternar modos de visualização
 
@@ -417,7 +414,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, dia sem atividades: informar e orientar a geração inteligente (RF-11) ou a montagem manual (RF-12).
   2. Passo 3, mapa indisponível: manter a timeline e permitir nova tentativa.
 
-> **Situação no backend — Não implementado.** A apresentação é do frontend. O backend precisará de uma rota que devolva o roteiro do dia ordenado (a consulta de referência está em [database.md](database.md#consultas-de-referência)).
+> **Situação no backend — Parcial.** A apresentação é do frontend. O [detalhe do dia](api/days/get-day.md) devolve as atividades em ordem de horário, com duração e término calculado.
 
 ### RF-15 — Visualizar roteiro no mapa
 
@@ -469,7 +466,9 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-04 | `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
 | RF-05 | `PATCH /trips/{id}`, `GET /trips/{id}/delete-preview`, `DELETE /trips/{id}`, `PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}` | [update-trip](api/trips/update-trip.md), [preview-trip-deletion](api/trips/preview-trip-deletion.md), [delete-trip](api/trips/delete-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT`, `DatabaseMigrationIT` |
 | RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
-| RF-07 – RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` (constraints, triggers e cascatas da V2) |
+| RF-07–RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
+| RF-12, RF-13 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | Testes de API e PostgreSQL |
+| RF-14 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | Testes de API |
 
 ## 10. Regras de negócio
 
@@ -489,7 +488,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RN-12 | A janela de uma restrição não pode ser menor que a duração da visita. | RF-10 | Garantida por CHECK |
 | RN-13 | Cada dia tem horário de saída (padrão 08:00) e de retorno (padrão 20:00); a saída deve ser anterior ao retorno. | RF-11, RF-12, RF-13 | Garantida pelo banco (padrões + CHECK) |
 | RN-14 | A geração inteligente nunca exclui itens nem excede silenciosamente o horário de retorno; falha preserva o roteiro anterior. | RF-11 | — |
-| RN-15 | Sobreposição de atividades só é salva após ciência do aviso. | RF-12, RF-13 | — (o banco não verifica) |
+| RN-15 | Sobreposição de atividades só é salva após ciência do aviso. | RF-12, RF-13 | Aplicada no salvamento manual |
 | RN-16 | Preferências são opcionais e nunca bloqueiam o uso da viagem. | RF-16 | Modelada (`trip_interests` opcional) |
 
 ## 11. Requisitos não funcionais
@@ -503,14 +502,10 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 | Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04, RF-07 |
 | Q-03 | A tabela `terms_acceptances` existe, mas `POST /auth/register` ainda não recebe nem grava o aceite. Qual versão vigente dos documentos o frontend deve enviar? | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
-| Q-05 | Os dias e roteiros não são criados com a viagem (o banco já tem saída/retorno por dia). Como criar e manter `itineraries`/`itinerary_days` quando a viagem é criada ou tem o período alterado? | RF-04, RF-05, RF-12, RF-13 |
-| Q-06 | A prévia de exclusão (`GET /trips/{id}/delete-preview`) ainda não informa os itens do carrinho que serão removidos, como pede o RF-05. | RF-05, RF-08 |
-| Q-07 | O conflito de período (RF-05) é verificado por itinerário, não por atividade. Isso basta? | RF-05 |
 | Q-08 | Qual será a fonte do Feed Explorar e do detalhe (Foursquare via `ExternalPlaceClient`?) e como as categorias do provedor serão mapeadas para `interests`? O nível de preço 1–4 basta para "custos"? | RF-06, RF-07 |
 | Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-11) e mapa (RF-15)? | RF-11, RF-15 |
 | Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
 | Q-11 | As definições dos RNFs não estão no repositório. | Todos |
-| Q-12 | O planejamento da equipe (PR #26 e `openspec/changes/complete-trip-itinerary-management`) chama a próxima entrega de dias e atividades de "RF-02", mas no catálogo oficial o RF-02 é autenticação, e dias e atividades são RF-12 e RF-13. Alinhar a numeração usada nas tarefas. | RF-02, RF-12, RF-13 |
 
 ## 13. Origem das informações
 

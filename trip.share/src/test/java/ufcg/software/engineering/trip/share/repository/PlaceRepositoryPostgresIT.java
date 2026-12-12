@@ -80,12 +80,14 @@ class PlaceRepositoryPostgresIT {
 
     private void activity(UUID itinerary, Place place) {
         sql("""
-                INSERT INTO itinerary_days(itinerary_id, day) VALUES (?1, '2030-01-10')
-                ON CONFLICT (itinerary_id, day) DO NOTHING
+                INSERT INTO itinerary_days(trip_id, day)
+                SELECT trip_id, '2030-01-10'::date FROM itineraries WHERE id = ?1
+                ON CONFLICT (trip_id, day) DO NOTHING
                 """, itinerary);
         sql("""
                 INSERT INTO activities(itinerary_day_id, place_id, name, starts_at, duration_minutes)
-                SELECT id, ?2, 'Visit', '10:00', 60 FROM itinerary_days WHERE itinerary_id = ?1
+                SELECT d.id, ?2, 'Visit', '10:00', 60 FROM itinerary_days d JOIN itineraries i ON i.trip_id = d.trip_id
+                WHERE i.id = ?1 AND d.day = '2030-01-10'
                 """, itinerary, place.getId());
     }
 

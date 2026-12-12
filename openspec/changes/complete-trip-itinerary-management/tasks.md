@@ -1,11 +1,11 @@
 # Tasks
 
-Sequência: grupo 1 → 2 → 3 → 4 → 5 → 6. Dias e atividades serão implementados em outra branch, do RF-02. Fixtures de filhos existentes servem apenas para testar integridade nesta entrega.
+Sequência: grupo 1 → 2 → 3 → 4 → 5 → 6. Dias e atividades ficam para outra entrega (RF-12 e RF-13). Fixtures de filhos existentes servem apenas para testar integridade nesta entrega.
 
 ## 1. Preparar a entrega e registrar seu recorte
 
 - [x] 1.1 Manter a branch `feat/create-manage-road-maps` por autorização explícita do usuário, preservando os arquivos atuais; verificar branch e alterações com `git status`, sem commit ou push automático.
-- [x] 1.2 Registrar em `docs/especificacao-do-projeto.md` o recorte aprovado de viagens e itinerários e a transferência de dias/atividades ao RF-02; verificar que o RF-001 original não foi marcado integralmente concluído e que RF-02 corresponde ao RF-002 local.
+- [x] 1.2 Registrar em `docs/especificacao-do-projeto.md` o recorte aprovado de viagens e paradas (RF-04 e RF-05) e a transferência de dias e atividades para a entrega de RF-12 e RF-13.
 
 ## 2. Consultar viagens próprias
 

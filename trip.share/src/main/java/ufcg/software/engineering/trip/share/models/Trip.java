@@ -11,6 +11,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
@@ -62,6 +63,14 @@ public class Trip {
     @UpdateTimestamp
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    @ColumnDefault("0")
+    @Column(name = "itinerary_revision", nullable = false)
+    private long itineraryRevision;
+
+    public void advanceItineraryRevision() {
+        itineraryRevision++;
+    }
 
     @Version
     @Column(nullable = false)

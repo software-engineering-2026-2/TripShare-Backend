@@ -2,7 +2,7 @@
 
 `POST /trips` · `operationId: createTrip` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
-Cria uma viagem para o perfil autenticado. A viagem guarda nome, origem e período; as paradas (itinerários), seus dias e atividades são cadastrados à parte.
+Cria uma viagem para o perfil autenticado. A viagem guarda nome, origem e período; cada data do período ganha um dia de roteiro vazio.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: CreateTripRequest e Trip](../../openapi.yaml)
 
@@ -24,7 +24,7 @@ Campos desconhecidos, como os antigos `title`, `destinationId` e `durationDays`,
 1. Valida o perfil e impede criação por usuário suspenso.
 2. Exige as duas datas, com `endDate >= startDate`. Datas iguais representam um dia. Não há restrição que exija datas futuras.
 3. Calcula `durationDays = endDate - startDate + 1`; a duração não é armazenada.
-4. Grava somente a viagem. Nenhum itinerário, dia ou atividade é criado automaticamente.
+4. Grava a viagem e um dia vazio por data do período inclusivo, com saída às 08:00 e retorno às 20:00. Paradas e atividades são incluídas em operações próprias.
 
 ## Exemplo de chamada
 

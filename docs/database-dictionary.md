@@ -1,6 +1,6 @@
 # Dicionário de dados — TripShare
 
-PostgreSQL 16, migrations `V1__create_schema.sql` e `V2__model_planning_requirements.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
+PostgreSQL 16, migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
 
 Ver [modelo, regras e diagrama](database.md). `NULL` representa informação opcional ou desconhecida.
 
@@ -19,6 +19,7 @@ Atividade agendada no roteiro de um dia (RF-12, RF-13). Sempre tem horário de i
 | `name` | `character varying(160)` | Não | `—` |
 | `description` | `text` | Sim | `—` |
 | `starts_at` | `time without time zone` | Não | `—` |
+| `position` | `integer` | Não | `0` |
 | `latitude` | `numeric(9,6)` | Sim | `—` |
 | `longitude` | `numeric(9,6)` | Sim | `—` |
 | `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
@@ -37,6 +38,7 @@ ck_activities_coordinates: CHECK ((((latitude IS NULL) AND (longitude IS NULL)) 
 ck_activities_duration: CHECK (((duration_minutes >= 1) AND (duration_minutes <= 1440)));
 ck_activities_name: CHECK ((btrim((name)::text) <> ''::text));
 ck_activities_time_constraint: CHECK ((((time_constraint = 'FREE'::text) AND (constraint_start IS NULL) AND (constraint_end IS NULL)) OR ((time_constraint = 'FIXED_START'::text) AND (constraint_start IS NOT NULL) AND (constraint_end IS NULL)) OR ((time_constraint = 'WINDOW'::text) AND (constraint_start IS NOT NULL) AND (constraint_end IS NOT NULL) AND ((constraint_end - constraint_start) >= make_interval(mins => (duration_minutes)::integer)))));
+ck_activities_position: CHECK (position >= 0);
 ck_activities_travel: CHECK ((travel_minutes >= 0));
 fk_activities_day: FOREIGN KEY (itinerary_day_id) REFERENCES itinerary_days(id) ON DELETE CASCADE;
 fk_activities_place: FOREIGN KEY (place_id) REFERENCES places(id) ON DELETE SET NULL;
@@ -46,7 +48,7 @@ pk_activities: PRIMARY KEY (id);
 Índices adicionais:
 
 ```sql
-CREATE INDEX idx_activities_day ON public.activities USING btree (itinerary_day_id, starts_at);
+CREATE INDEX idx_activities_day ON public.activities USING btree (itinerary_day_id, starts_at, position, id);
 CREATE INDEX idx_activities_place ON public.activities USING btree (place_id);
 ```
 
@@ -85,6 +87,10 @@ Itens não alocados da viagem (RF-08, RF-09): sem `itinerary_day_id`, ficam no c
 | `place_id` | `uuid` | Sim | `—` |
 | `name` | `character varying(160)` | Não | `—` |
 | `description` | `text` | Sim | `—` |
+| `latitude` | `numeric(9,6)` | Sim | `—` |
+| `longitude` | `numeric(9,6)` | Sim | `—` |
+| `travel_minutes` | `smallint` | Sim | `—` |
+| `estimate_pending` | `boolean` | Não | `false` |
 | `duration_minutes` | `smallint` | Não | `—` |
 | `time_constraint` | `text` | Não | `'FREE'::text` |
 | `constraint_start` | `time without time zone` | Sim | `—` |
@@ -95,6 +101,12 @@ Itens não alocados da viagem (RF-08, RF-09): sem `itinerary_day_id`, ficam no c
 Constraints:
 
 ```sql
+ck_cart_items_travel: CHECK (travel_minutes >= 0);
+ck_cart_items_coordinates: CHECK (
+    (latitude IS NULL AND longitude IS NULL) OR
+    (latitude IS NOT NULL AND longitude IS NOT NULL AND
+     latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+);
 ck_cart_items_duration: CHECK (((duration_minutes >= 1) AND (duration_minutes <= 1440)));
 ck_cart_items_name: CHECK ((btrim((name)::text) <> ''::text));
 ck_cart_items_time_constraint: CHECK ((((time_constraint = 'FREE'::text) AND (constraint_start IS NULL) AND (constraint_end IS NULL)) OR ((time_constraint = 'FIXED_START'::text) AND (constraint_start IS NOT NULL) AND (constraint_end IS NULL)) OR ((time_constraint = 'WINDOW'::text) AND (constraint_start IS NOT NULL) AND (constraint_end IS NOT NULL) AND ((constraint_end - constraint_start) >= make_interval(mins => (duration_minutes)::integer)))));
@@ -178,12 +190,12 @@ CREATE TRIGGER trg_itineraries_updated_at BEFORE UPDATE ON public.itineraries FO
 
 ## itinerary_days
 
-Um registro por data de um itinerário, com o horário de saída e retorno do dia (padrão 08:00–20:00, RF-11–RF-13). `day` fica dentro do período do itinerário (trigger `validate_itinerary_day`). O "dia N" é calculado a partir de `trips.start_date`.
+Um registro por data da viagem, com o horário de saída e retorno do dia (padrão 08:00–20:00, RF-11–RF-13). `day` fica dentro do período da viagem (trigger `validate_itinerary_day`). O "dia N" é calculado a partir de `trips.start_date`.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
 | `id` | `uuid` | Não | `gen_random_uuid()` |
-| `itinerary_id` | `uuid` | Não | `—` |
+| `trip_id` | `uuid` | Não | `—` |
 | `day` | `date` | Não | `—` |
 | `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
@@ -194,15 +206,15 @@ Constraints:
 
 ```sql
 ck_itinerary_days_window: CHECK ((departure_time < return_time));
-fk_itinerary_days_itinerary: FOREIGN KEY (itinerary_id) REFERENCES itineraries(id) ON DELETE CASCADE;
+fk_itinerary_days_trip: FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE;
 pk_itinerary_days: PRIMARY KEY (id);
-uq_itinerary_days_day: UNIQUE (itinerary_id, day);
+uq_itinerary_days_day: UNIQUE (trip_id, day);
 ```
 
 Triggers:
 
 ```sql
-CREATE TRIGGER trg_itinerary_days_period BEFORE INSERT OR UPDATE OF itinerary_id, day ON public.itinerary_days FOR EACH ROW EXECUTE FUNCTION validate_itinerary_day();
+CREATE TRIGGER trg_itinerary_days_period BEFORE INSERT OR UPDATE OF trip_id, day ON public.itinerary_days FOR EACH ROW EXECUTE FUNCTION validate_itinerary_day();
 CREATE TRIGGER trg_itinerary_days_updated_at BEFORE UPDATE ON public.itinerary_days FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 ```
 
@@ -342,10 +354,12 @@ Viagem de um usuário, com nome, origem opcional, período obrigatório e destin
 | `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `version` | `bigint` | Não | `0` |
 | `destination_place_id` | `uuid` | Sim | `—` |
+| `itinerary_revision` | `bigint` | Não | `0` |
 
 Constraints:
 
 ```sql
+ck_trips_itinerary_revision: CHECK (itinerary_revision >= 0);
 ck_trips_name: CHECK ((btrim((name)::text) <> ''::text));
 ck_trips_period: CHECK ((end_date >= start_date));
 fk_trips_destination: FOREIGN KEY (destination_place_id) REFERENCES places(id) ON DELETE RESTRICT;

@@ -2,7 +2,7 @@
 
 `PATCH /trips/{id}` · `operationId: updateTrip` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
-Atualiza nome, origem ou período da viagem do proprietário. Bloqueia mudanças de período que deixariam itinerários (paradas) da viagem de fora.
+Atualiza nome, origem ou período da viagem do proprietário. Bloqueia mudanças de período que deixariam paradas ou dias planejados de fora.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: UpdateTripRequest, PeriodConflict e Trip](../../openapi.yaml)
 
@@ -22,8 +22,8 @@ Exige ID token Firebase, perfil ativo, propriedade da viagem e `Content-Type: ap
 1. O período resultante é formado pelas datas enviadas e, na falta de uma delas, pela data atual da viagem. O término não pode preceder o início.
 2. Datas não podem ser removidas: `null` apenas preserva o valor atual.
 3. Se o período mudou, o serviço procura itinerários com `start_date` antes do novo início ou `end_date` depois do novo término. Havendo algum, responde `409` com a lista `conflicts` e nada é alterado.
-4. Para encurtar a viagem nesse caso, ajuste ou remova antes os itinerários listados. Esta operação nunca move nem remove itinerários, dias ou atividades.
-5. Aumentar o período não cria nada; os itinerários continuam onde estavam.
+4. Se um dia que sairia do período tem atividades, itens do carrinho vinculados ou horários personalizados, a operação retorna `409` com a lista de datas ISO em `dates`. Mova ou remova atividades, desassocie os itens vinculados e restaure 08:00–20:00 conforme necessário antes de tentar novamente.
+5. Dias em comum mantêm seus IDs e seu planejamento, datas adicionadas ganham dias vazios com os horários padrão e dias retirados sem planejamento são excluídos. Ajuste ou retire as paradas indicadas em `conflicts` antes de reduzir o período.
 
 O banco reforça a regra 3 com o trigger `trg_trips_period`. Se uma corrida concorrente provocar uma violação conhecida dessa regra na gravação, o handler retorna `409` com `Adjust itineraries outside the new trip period first`, no envelope `{status, message}`, sem `conflicts`. Outras violações mantêm o tratamento comum.
 
@@ -91,6 +91,7 @@ Exemplo de resposta `409`, quando um itinerário termina depois do novo período
 | `400` | `Invalid request body` | Falha de JSON/DTO, nome em branco ou campo acima de 120 caracteres. |
 | `400` | `End date cannot be before start date` | Período resultante com término anterior ao início. |
 | `409` | `Cannot change trip period: itineraries fall outside the new period` | Itinerários ficariam fora do novo período; resposta inclui `conflicts`. |
+| `409` | Conflito com dias planejados | A resposta inclui `dates` e preserva a viagem e o planejamento. |
 | `409` | `Adjust itineraries outside the new trip period first` | Violação conhecida de período detectada pelo banco, inclusive em corrida concorrente; sem `conflicts`. |
 
 Também se aplicam os erros comuns `401`, `403`, `404` para perfil/viagem, `500` e `503`. UUID inválido no caminho gera `400` do framework; veja as [convenções](../conventions.md#erros-compartilhados).

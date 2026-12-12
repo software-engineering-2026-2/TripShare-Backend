@@ -2,7 +2,7 @@
 
 `DELETE /trips/{id}/itineraries/{itineraryId}` · `operationId: deleteItinerary` · RF relacionado: [RF-05](../../especificacao-do-projeto.md#rf-05--editar-ou-excluir-viagem)
 
-Remove uma parada e todos os seus dias e atividades existentes, mediante confirmação explícita.
+Remove uma parada mediante confirmação explícita e preserva o roteiro diário da viagem.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI](../../openapi.yaml)
 
@@ -25,9 +25,9 @@ curl -i -X DELETE "$BASE_URL/trips/$TRIP_ID/itineraries/$ITINERARY_ID?confirm=tr
 
 ## Efeitos e repetição
 
-A exclusão é atômica: remove `itineraries` e, por cascatas do banco, `itinerary_days` e `activities` vinculadas. Itens do carrinho (`cart_items`) atribuídos a esses dias não são apagados: voltam ao carrinho global da viagem (`itinerary_day_id` passa a `NULL`, V2). Preserva a viagem, outros itinerários e seus filhos, assim como o catálogo `places`, mesmo se a parada o referenciar. Não altera o período da viagem. Uma falha reverte a transação.
+A exclusão remove a parada em uma transação. Os dias pertencem à viagem e mantêm seus horários, atividades e vínculos com o carrinho. O período da viagem, as outras paradas e o catálogo são preservados. Uma falha reverte a transação.
 
-Dias e atividades podem existir no banco, embora suas APIs de gerenciamento pertençam a outra entrega. Após sucesso, consultar ou repetir a exclusão retorna `404` com `Itinerary not found`. Não há chave de idempotência nem reserva prévia dos dados.
+Após sucesso, consultar ou repetir a exclusão retorna `404` com `Itinerary not found`. Não há chave de idempotência nem reserva prévia dos dados.
 
 ## Erros
 
