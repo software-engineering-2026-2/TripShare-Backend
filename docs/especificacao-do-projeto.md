@@ -90,7 +90,7 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | Código | Nome | Prioridade | Situação no backend |
 | --- | --- | --- | --- |
 | RF-01 | Cadastrar usuário | Essencial | Parcial |
-| RF-02 | Autenticar usuário e encerrar sessão | Essencial | Parcial |
+| RF-02 | Autenticar usuário e encerrar sessão | Essencial | Implementado |
 | RF-03 | Visualizar e editar perfil do usuário | Importante | Implementado |
 | RF-04 | Cadastrar e consultar viagens | Essencial | Parcial |
 | RF-05 | Editar ou excluir viagem | Essencial | Implementado |
@@ -157,10 +157,11 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   3. Passo 2, usuário autenticado no Firebase sem cadastro concluído no TripShare: redirecionar para a conclusão do cadastro (RF-01, passo 3).
   4. Passo 1, "Esqueci minha senha": o Firebase envia o link de redefinição, com a mesma mensagem de confirmação para e-mail cadastrado ou não. Contas só Google redefinem o acesso pelo Google.
 
-> **Situação no backend — Parcial (o restante é responsabilidade do Firebase e do frontend)**
+> **Situação no backend — Implementado (o restante é responsabilidade do Firebase e do frontend)**
 > - Rota: [`POST /auth/login`](api/auth/login.md). Verifica o token, confere o UID e devolve o perfil. Perfil inexistente → `404` (sinal para o fluxo alternativo 3); conta suspensa → `403`.
 > - Sessão: o backend é **stateless**. Todas as rotas exigem `Authorization: Bearer <ID token>` em cada requisição ([autenticação](auth.md)). Token expirado → `401`.
 > - Fora do backend: verificação de senha, mensagem genérica, redefinição de senha e logout (descartar o token no cliente / `signOut` do Firebase). Não há rota de logout nem revogação de token no backend.
+> - Limitação: o `signOut` encerra a sessão no dispositivo, mas um ID token já emitido continua aceito pelo backend até expirar, em cerca de uma hora.
 
 ### RF-03 — Visualizar e editar perfil do usuário
 
