@@ -32,6 +32,13 @@ curl -i -X GET "$BASE_URL/trips/$TRIP_ID" \
   "startDate": "2027-01-10",
   "endDate": "2027-01-14",
   "durationDays": 5,
+  "destination": {
+    "id": "90000000-0000-0000-0000-000000000001",
+    "name": "Lisboa",
+    "municipality": "Lisboa",
+    "region": "Lisboa",
+    "countryCode": "PT"
+  },
   "createdAt": "2026-11-17T12:00:00Z",
   "updatedAt": "2026-11-17T12:00:00Z"
 }

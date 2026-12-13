@@ -98,6 +98,10 @@ public class Trip {
         this.endDate = Objects.requireNonNull(endDate);
     }
 
+    public void changeDestination(Destination destination) {
+        this.destination = Objects.requireNonNull(destination);
+    }
+
     public int getDurationDays() {
         return Math.toIntExact(ChronoUnit.DAYS.between(startDate, endDate) + 1);
     }

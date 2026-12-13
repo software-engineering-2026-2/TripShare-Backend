@@ -1,6 +1,6 @@
 # Dicionário de dados — TripShare
 
-PostgreSQL 16, migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
+PostgreSQL 16, migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql`, `V4__separate_destinations_from_places.sql` e `V5__add_countries_and_manual_destinations.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
 
 Ver [modelo, regras e diagrama](database.md). `NULL` representa informação opcional ou desconhecida.
 
@@ -131,15 +131,36 @@ CREATE TRIGGER trg_cart_items_day BEFORE INSERT OR UPDATE OF trip_id, itinerary_
 CREATE TRIGGER trg_cart_items_updated_at BEFORE UPDATE ON public.cart_items FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 ```
 
+## countries
+
+Lista de referência de países (RF-04), com 250 linhas inseridas pela V5: as 249 da ISO 3166-1 e Kosovo (`XK`). `code` e `iso3` são os códigos de duas e três letras; `name` é o nome comum em inglês.
+
+| Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
+|---|---|---|---|
+| `code` | `character(2)` | Não | `—` |
+| `iso3` | `character(3)` | Não | `—` |
+| `name` | `character varying(60)` | Não | `—` |
+
+Constraints:
+
+```sql
+ck_countries_code: CHECK ((code ~ '^[A-Z]{2}$'::text));
+ck_countries_iso3: CHECK ((iso3 ~ '^[A-Z]{3}$'::text));
+ck_countries_name: CHECK ((btrim((name)::text) <> ''::text));
+pk_countries: PRIMARY KEY (code);
+uq_countries_iso3: UNIQUE (iso3);
+uq_countries_name: UNIQUE (name);
+```
+
 ## destinations
 
-Destinos escolhidos para viagens e paradas, em geral cidades (RF-04). As atrações ficam em `places`. `municipality` diferencia destinos homônimos da mesma região.
+Destinos escolhidos para viagens e paradas, em geral cidades (RF-04). As atrações ficam em `places`. `municipality` diferencia destinos homônimos da mesma região. `external_id` só é nulo em destinos manuais (`source = 'MANUAL'`), digitados pelo usuário em `created_by`.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
 | `id` | `uuid` | Não | `gen_random_uuid()` |
 | `source` | `text` | Não | `—` |
-| `external_id` | `text` | Não | `—` |
+| `external_id` | `text` | Sim | `—` |
 | `name` | `text` | Não | `—` |
 | `municipality` | `text` | Sim | `—` |
 | `region` | `text` | Sim | `—` |
@@ -148,6 +169,7 @@ Destinos escolhidos para viagens e paradas, em geral cidades (RF-04). As atraç�
 | `longitude` | `numeric(9,6)` | Não | `—` |
 | `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
+| `created_by` | `uuid` | Sim | `—` |
 
 Constraints:
 
@@ -155,10 +177,20 @@ Constraints:
 ck_destinations_coordinates: CHECK ((((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric)) AND ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))));
 ck_destinations_country: CHECK ((country_code ~ '^[A-Z]{2}$'::text));
 ck_destinations_external_id: CHECK ((btrim(external_id) <> ''::text));
+ck_destinations_manual: CHECK (((external_id IS NOT NULL) OR (source = 'MANUAL'::text)));
 ck_destinations_name: CHECK ((btrim(name) <> ''::text));
 ck_destinations_source: CHECK ((btrim(source) <> ''::text));
+fk_destinations_country: FOREIGN KEY (country_code) REFERENCES countries(code);
+fk_destinations_created_by: FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL;
 pk_destinations: PRIMARY KEY (id);
 uq_destinations_external: UNIQUE (source, external_id);
+```
+
+Índices adicionais:
+
+```sql
+CREATE INDEX idx_destinations_country ON public.destinations USING btree (country_code);
+CREATE INDEX idx_destinations_created_by ON public.destinations USING btree (created_by);
 ```
 
 Triggers:

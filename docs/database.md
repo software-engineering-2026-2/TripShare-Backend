@@ -89,13 +89,14 @@ O Maven do migrador opera offline, com dependências previamente resolvidas dura
 | V2 | Requisitos de planejamento: `terms_acceptances`, `interests` (com as 7 linhas de referência), `trip_interests`, `place_opening_hours`, `cart_items`; colunas novas em `places`, `trips`, `itinerary_days` e `activities`; migra atividades sem horário para o carrinho e substitui `activities.ends_at` por `duration_minutes` |
 | V3 | Dias vinculados à viagem, consolidação de duplicatas, preenchimento de datas ausentes, revisão do roteiro, posição das atividades e preservação de coordenadas e estimativas no carrinho. |
 | V4 | `destinations` separada de `places`; `trips` e `itineraries` passam a apontar para `destinations` (`destination_id`), e `places` ganha um destino opcional. |
+| V5 | `countries` (250 linhas de referência), ligada a `destinations.country_code`; destinos manuais, sem `external_id` e com o autor em `created_by`. |
 
 O histórico fica em `flyway_schema_history`. Cada inicialização valida checksums e aplica apenas
 versões pendentes, sob o bloqueio de migração do Flyway. `clean` e baseline automática estão
 desabilitados. Migrações fora de ordem, scripts com nome inválido, versões ausentes/mais recentes no
 banco e checksums diferentes interrompem a execução. Hibernate usa `validate`: não cria nem modifica tabelas.
 
-Para evoluir, adicione `V5__description.sql` e siga a ordem de versões. Nunca edite migrations já aplicadas.
+Para evoluir, adicione `V6__description.sql` e siga a ordem de versões. Nunca edite migrations já aplicadas.
 
 A V3 consolida dias legados repetidos da mesma viagem quando suas janelas são iguais.
 Atividades e itens do carrinho são transferidos ao dia canônico antes da remoção das duplicatas.
@@ -123,7 +124,7 @@ Se houver dados a preservar, faça um `pg_dump` antes. Não há migração de da
 
 ## Seeds
 
-A única carga em migration é a lista de referência `interests` (V2), que faz parte do esquema: as
+As cargas em migration são as listas de referência `countries` (V5) e `interests` (V2), que fazem parte do esquema: as
 preferências e os locais apontam para ela por FK. Dados de demonstração nunca vão para migrations.
 
 `scripts/seeds/demo.sql` contém fixtures explicitamente fictícias, separadas do JAR e das migrations.
@@ -146,7 +147,8 @@ carrinho de um dia e outro no carrinho global, com janela de visita. A viagem te
 | `users` | Perfil do usuário; `auth_id` obrigatório e único | `auth` |
 | `terms_acceptances` | Aceite de uma versão dos Termos de Uso ou da Política de Privacidade (RF-01) | `users` |
 | `interests` | Lista de referência de interesses (RF-07, RF-16) | — |
-| `destinations` | Destinos escolhidos para viagens e paradas, em geral cidades (RF-04), com coordenadas obrigatórias | — |
+| `countries` | Lista de referência de países: códigos de duas e três letras e nome em inglês (RF-04) | — |
+| `destinations` | Destinos escolhidos para viagens e paradas, em geral cidades (RF-04), com coordenadas obrigatórias. Vêm do provedor ou são digitados pelo usuário | `countries`, `users` (autor, opcional) |
 | `places` | Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`), com detalhes opcionais: categoria, interesse, bairro, foto, duração estimada e nível de preço (RF-06, RF-07) | `destinations` (opcional) |
 | `place_opening_hours` | Intervalos de funcionamento de um local por dia da semana (RF-06, RF-10) | `places` |
 | `trips` | Viagem como um todo: nome, origem, período e destino fixo opcional (RF-04) | `users`, `destinations` (opcional) |
@@ -162,8 +164,11 @@ Decisões de modelagem:
   como destino. Um destino exige país e coordenadas, usados na busca do Feed Explorar; um local aceita dados ausentes.
 - `places.destination_id` é opcional e registra o destino da viagem que importou o local. Não é uma restrição: o
   usuário pode visitar um local de uma cidade vizinha, e um local compartilhado mantém o destino da primeira importação.
-- `municipality` diferencia destinos homônimos da mesma região. O nome do país não é gravado, pois depende de
-  `country_code`.
+- `municipality` diferencia destinos homônimos da mesma região. O nome do país fica em `countries`, pois depende de
+  `country_code`; assim, não varia conforme o texto enviado pelo provedor.
+- `destinations` começa vazia e é preenchida conforme os usuários escolhem destinos; a busca a consulta antes do
+  provedor. O par `source` + `external_id` impede salvar o mesmo destino duas vezes.
+- Um destino manual (`source = 'MANUAL'`) não tem `external_id` e só aparece na busca do autor (`created_by`).
 - O destino fixo da viagem é opcional (`trips.destination_id`). Cada parada também pode ter o seu
   (`itineraries.destination_id`). A FK da viagem é `RESTRICT`: como a viagem não guarda um nome próprio do destino,
   um destino em uso não pode ser apagado.
@@ -219,7 +224,8 @@ Decisões de modelagem:
 
 | Ação | Efeito |
 |---|---|
-| Excluir `users` | Remove suas viagens, toda a cadeia abaixo e seus aceites de termos (`ON DELETE CASCADE`) |
+| Excluir `countries` | Bloqueado se usado por um destino |
+| Excluir `users` | Remove suas viagens, toda a cadeia abaixo e seus aceites de termos (`ON DELETE CASCADE`). Seus destinos manuais permanecem, sem autor, e deixam de aparecer em buscas |
 | Excluir `trips` | Remove itinerários, dias, atividades, itens do carrinho e preferências |
 | Excluir `itineraries` | Remove a parada e preserva dias, atividades e carrinho |
 | Excluir `itinerary_days` | Remove atividades; os itens do carrinho do dia voltam ao carrinho global (`SET NULL`) |
@@ -287,7 +293,7 @@ ORDER BY a.starts_at, a.id;
 ```
 
 Testcontainers inicia PostgreSQL temporário e não utiliza o volume do desenvolvimento. `DatabaseMigrationIT`
-cobre as migrations (inclusive a migração de dados V1 → V2 e V3 → V4), checksums, seeds, constraints, triggers de
+cobre as migrations (inclusive a migração de dados V1 → V2, V3 → V4 e V4 → V5), checksums, seeds, constraints, triggers de
 período e do carrinho, cascatas e a existência de índice para cada FK; `TripManagementPostgresIT` e
 `PlaceRepositoryPostgresIT` exercitam as rotas e consultas contra o esquema real.
 
@@ -303,6 +309,8 @@ erDiagram
     auth ||--o| users : identifies
     users ||--o{ terms_acceptances : accepts
     users ||--o{ trips : owns
+    countries ||--o{ destinations : "located in"
+    users |o--o{ destinations : "typed manually"
     destinations |o--o{ trips : "destination of"
     trips ||--o{ trip_interests : prefers
     interests ||--o{ trip_interests : "chosen in"
@@ -362,14 +370,20 @@ erDiagram
         smallint duration_minutes
         text time_constraint
     }
+    countries {
+        char code PK
+        char iso3
+        varchar name
+    }
     destinations {
         uuid id PK
         text source
-        text external_id
+        text external_id "nullable"
+        uuid created_by FK "nullable"
         text name
         text municipality "nullable"
         text region "nullable"
-        char country_code
+        char country_code FK
         numeric latitude
         numeric longitude
     }

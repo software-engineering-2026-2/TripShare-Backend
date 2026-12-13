@@ -2,6 +2,7 @@ package ufcg.software.engineering.trip.share.service;
 
 import static ufcg.software.engineering.trip.share.exceptions.AuthException.Reason.USER_NOT_FOUND;
 import static ufcg.software.engineering.trip.share.exceptions.AuthException.Reason.USER_SUSPENDED;
+import static ufcg.software.engineering.trip.share.exceptions.DestinationException.Reason.DESTINATION_NOT_FOUND;
 import static ufcg.software.engineering.trip.share.exceptions.TripException.Reason.CONFIRMATION_REQUIRED;
 import static ufcg.software.engineering.trip.share.exceptions.TripException.Reason.INVALID_PAGINATION;
 import static ufcg.software.engineering.trip.share.exceptions.TripException.Reason.INVALID_PERIOD;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import ufcg.software.engineering.trip.share.dto.*;
 import ufcg.software.engineering.trip.share.exceptions.AuthException;
+import ufcg.software.engineering.trip.share.exceptions.DestinationException;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
 import ufcg.software.engineering.trip.share.exceptions.PlannedDatesConflictException;
 import ufcg.software.engineering.trip.share.exceptions.TripPeriodConflictException;
@@ -38,14 +40,17 @@ public class TripService {
     private final UserRepository userRepository;
     private final PlaceRepository placeRepository;
     private final ItineraryDayRepository dayRepository;
+    private final DestinationRepository destinationRepository;
 
     public TripService(TripRepository tripRepository,
                        UserRepository userRepository,
-                       PlaceRepository placeRepository, ItineraryDayRepository dayRepository) {
+                       PlaceRepository placeRepository, ItineraryDayRepository dayRepository,
+                       DestinationRepository destinationRepository) {
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
         this.placeRepository = placeRepository;
         this.dayRepository = dayRepository;
+        this.destinationRepository = destinationRepository;
     }
 
     @Transactional
@@ -53,6 +58,7 @@ public class TripService {
         User user = activeUser(identity);
         validatePeriod(request.startDate(), request.endDate());
         Trip trip = Trip.create(user, request.name(), request.origin(), request.startDate(), request.endDate());
+        changeDestination(trip, request.destinationId());
         trip = tripRepository.saveAndFlush(trip);
         createMissingDays(trip, Set.of());
         return TripResponse.from(trip);
@@ -108,11 +114,20 @@ public class TripService {
         }
 
         trip.update(request.name(), request.origin(), startDate, endDate);
+        changeDestination(trip, request.destinationId());
         trip = tripRepository.saveAndFlush(trip);
         if (retainedDates != null) {
             createMissingDays(trip, retainedDates);
         }
         return TripResponse.from(trip);
+    }
+
+    /** A null ID keeps the current destination. */
+    private void changeDestination(Trip trip, UUID destinationId) {
+        if (destinationId != null) {
+            trip.changeDestination(destinationRepository.findById(destinationId)
+                    .orElseThrow(() -> new DestinationException(DESTINATION_NOT_FOUND)));
+        }
     }
 
     private void createMissingDays(Trip trip, Set<LocalDate> existingDates) {
@@ -155,7 +170,8 @@ public class TripService {
         return TripPlacesResponse.from(places.map(TripService::toPlaceResponse));
     }
 
-    private User activeUser(AuthenticatedUser identity) {
+    /** Profile of the token owner; rejects missing and suspended ones. */
+    public User activeUser(AuthenticatedUser identity) {
         User user = userRepository.findByAuthUuid(identity.uid())
                 .orElseThrow(() -> new AuthException(USER_NOT_FOUND));
         if (user.getStatus() == UserStatus.SUSPENDED) {
