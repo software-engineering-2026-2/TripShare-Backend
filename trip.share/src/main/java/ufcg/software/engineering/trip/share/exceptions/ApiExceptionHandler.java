@@ -73,7 +73,7 @@ public class ApiExceptionHandler {
             case PERIOD_OUTSIDE_TRIP -> error(HttpStatus.CONFLICT, "Itinerary period must be inside the trip period");
             case CONFIRMATION_REQUIRED -> error(HttpStatus.BAD_REQUEST, "Itinerary deletion requires explicit confirmation");
             case ITINERARY_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Itinerary not found");
-            case PLACE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Place not found");
+            case DESTINATION_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Destination not found");
         };
     }
 

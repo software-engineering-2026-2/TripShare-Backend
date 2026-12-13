@@ -9,7 +9,7 @@ import java.util.UUID;
 public record CreateItineraryRequest(
         @NotBlank @Size(max = 120) String name,
         String description,
-        UUID placeId,
+        UUID destinationId,
         @NotNull LocalDate startDate,
         @NotNull LocalDate endDate) {
 }

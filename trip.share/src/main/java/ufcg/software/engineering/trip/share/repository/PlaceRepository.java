@@ -18,14 +18,17 @@ public interface PlaceRepository extends JpaRepository<Place, UUID> {
     @Modifying
     @Query(value = """
             INSERT INTO places (source, external_id, name, description, address, region, country_code,
-                                latitude, longitude, source_url, category, neighborhood, photo_url, price_level)
+                                latitude, longitude, source_url, category, neighborhood, photo_url, price_level,
+                                destination_id)
             VALUES (:source, :externalId, :name, :description, :address, :region, :countryCode,
-                    :latitude, :longitude, :sourceUrl, :category, :neighborhood, :photoUrl, :priceLevel)
+                    :latitude, :longitude, :sourceUrl, :category, :neighborhood, :photoUrl, :priceLevel,
+                    :destinationId)
             ON CONFLICT ON CONSTRAINT uq_places_external DO NOTHING
             """, nativeQuery = true)
     void insertExternalPlace(String source, String externalId, String name, String description, String address,
                              String region, String countryCode, BigDecimal latitude, BigDecimal longitude,
-                             String sourceUrl, String category, String neighborhood, String photoUrl, Short priceLevel);
+                             String sourceUrl, String category, String neighborhood, String photoUrl, Short priceLevel,
+                             UUID destinationId);
 
     List<Place> findBySourceAndExternalIdIn(String source, Collection<String> externalIds);
 
@@ -37,11 +40,10 @@ public interface PlaceRepository extends JpaRepository<Place, UUID> {
             """)
     List<String> findAddedExternalIdsByTrip(UUID tripId, String source, Collection<String> externalIds);
 
-    /** Distinct catalog places referenced by the trip's itineraries or activities. */
+    /** Distinct catalog places referenced by the trip's activities. */
     @Query("""
             SELECT p FROM Place p
-            WHERE p.id IN (SELECT i.place.id FROM Itinerary i WHERE i.trip.id = :tripId)
-               OR p.id IN (SELECT a.place.id FROM Activity a WHERE a.itineraryDay.trip.id = :tripId)
+            WHERE p.id IN (SELECT a.place.id FROM Activity a WHERE a.itineraryDay.trip.id = :tripId)
             ORDER BY p.name, p.id
             """)
     Page<Place> findUsedByTrip(UUID tripId, Pageable pageable);

@@ -79,6 +79,8 @@ As recomendações são propostas, não regras aprovadas. O restante do plano su
 
 ## 4. PR 2 — RF-04: destino da viagem
 
+> **Seção desatualizada.** Os destinos passaram a ter tabela própria. Vale o [plano do RF-04](RF-04/requisitos.md).
+
 ### Fluxo
 
 1. O usuário digita "Gramado", e o frontend chama `GET /destinations?query=Gramado`.

@@ -50,7 +50,7 @@ No PATCH, os campos ausentes ou `null` não substituem os valores existentes. N�
 
 Strings vazias não equivalem a omissão: nome vazio ou apenas com espaços é rejeitado, e `origin` vazio ou só com espaços é salvo como `null` (no PATCH, remove a origem). Nome e origem são salvos com `trim()` e validados até 120 caracteres antes dele.
 
-Nos itinerários, nome é obrigatório na criação, não branco e limitado a 120 caracteres antes de `trim()`. Datas são obrigatórias na criação. A descrição é aparada; vazia ou só espaços vira `null`. No PATCH, descrição `null` preserva o valor, enquanto `""` o remove. `placeId` opcional precisa existir no catálogo: um UUID não nulo substitui o local e `null` preserva o vínculo no PATCH, sem opção de desvincular neste contrato. O período inclusivo precisa estar dentro da viagem e, na edição, conter os dias já persistidos. Sobreposição entre paradas é permitida.
+Nos itinerários, nome é obrigatório na criação, não branco e limitado a 120 caracteres antes de `trim()`. Datas são obrigatórias na criação. A descrição é aparada; vazia ou só espaços vira `null`. No PATCH, descrição `null` preserva o valor, enquanto `""` o remove. `destinationId` opcional precisa existir em `destinations`: um UUID não nulo substitui o destino e `null` preserva o vínculo no PATCH, sem opção de desvincular neste contrato. O período inclusivo precisa estar dentro da viagem e, na edição, conter os dias já persistidos. Sobreposição entre paradas é permitida.
 
 ## Paginação
 

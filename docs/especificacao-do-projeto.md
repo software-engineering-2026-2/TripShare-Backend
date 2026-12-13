@@ -68,12 +68,13 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 
 | Termo | Definição | Representação no backend |
 | --- | --- | --- |
-| Viagem | Planejamento privado de um usuário, com título, destino e período (datas de início e término). A duração em dias inclui as duas datas. | Tabela `trips` (`name`, `origin`, `start_date`, `end_date`, `destination_place_id` opcional). |
-| Itinerário / parada | Trecho da viagem em um destino (ex.: "Lisboa"), com período próprio dentro da viagem. | Tabela `itineraries`, ligada opcionalmente a um local de `places`. CRUD em `/trips/{id}/itineraries`. |
+| Viagem | Planejamento privado de um usuário, com título, destino e período (datas de início e término). A duração em dias inclui as duas datas. | Tabela `trips` (`name`, `origin`, `start_date`, `end_date`, `destination_id` opcional). |
+| Destino | Onde a viagem ou a parada acontece, em geral uma cidade. É escolhido antes dos locais. | Tabela `destinations` (`source`, `external_id`, nome, município, região, país e coordenadas). Sem API para buscar ou cadastrar. |
+| Itinerário / parada | Trecho da viagem em um destino (ex.: "Lisboa"), com período próprio dentro da viagem. | Tabela `itineraries`, ligada opcionalmente a um destino (`destination_id`). CRUD em `/trips/{id}/itineraries`. |
 | Dia | Data da viagem. Cada dia possui um roteiro, criado vazio com a viagem. | Tabela `itinerary_days` (um registro por data da viagem). Consultas e edição em [roteiros diários](api/README.md). |
 | Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). [API do dia](api/days/get-day.md). |
 | Atividade | Item do roteiro: um local do catálogo ou uma atividade manual (nome e, opcionalmente, localização), com horário, duração e observações. | Tabela `activities` (`starts_at` e `duration_minutes` obrigatórios, término calculado, `description` = observações, coordenadas, `place_id` opcional). Gerenciada junto com o roteiro diário. |
-| Local | Ponto de interesse (atração, museu, restaurante etc.) ou cidade, com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
+| Local | Ponto de interesse (atração, museu, restaurante etc.), com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, destino opcional, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
 | Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | [API do Feed Explorar](api/trips/explore-trip.md). |
 | Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). [API de inclusão](api/trips/add-cart-item.md). |
 | Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. Sem API. |
@@ -207,8 +208,8 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 
 > **Situação no backend — Parcial**
 > - Rotas: [`POST /trips`](api/trips/create-trip.md) recebe `name`, `origin` (opcional), `startDate` e `endDate`, calcula `durationDays` (inclusivo) e recusa término anterior ao início (`400`); o dono é o usuário do token. [`GET /trips`](api/trips/list-trips.md) lista, paginadas, as viagens do usuário, e [`GET /trips/{id}`](api/trips/get-trip.md) consulta uma delas.
-> - Paradas (destinos): [`/trips/{id}/itineraries`](api/README.md) cria, lista, consulta, edita e exclui itinerários manuais, com local opcional do catálogo e período dentro da viagem.
-> - Lacunas: o destino fixo **opcional** já existe no banco (`trips.destination_place_id`, V2), mas a API ainda não o recebe; não há identificação nem desambiguação de destino (fluxo alternativo 1).
+> - Paradas (destinos): [`/trips/{id}/itineraries`](api/README.md) cria, lista, consulta, edita e exclui itinerários manuais, com destino opcional (`destinationId`) e período dentro da viagem.
+> - Lacunas: o destino fixo **opcional** já existe no banco (`trips.destination_id`, V4), mas a API ainda não o recebe; nenhuma rota busca ou cadastra destinos, que só entram pelo seed; não há identificação nem desambiguação de destino (fluxo alternativo 1).
 > - Divergência: a viagem tem `origin` (cidade de partida), que não aparece no RF. A criação grava um roteiro vazio por data da viagem (RF-12).
 
 ### RF-05 — Editar ou excluir viagem
@@ -253,7 +254,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   2. Passo 3, sem descrição, coordenadas, horários ou custos: indicar "Não informado". Falha no mapa mantém os detalhes textuais.
 
 > **Situação no backend — Parcial**
-> - Rota: [`GET /trips/{id}/places`](api/trips/list-trip-places.md) lista, paginados, os locais do catálogo `places` usados pelos itinerários e atividades de uma viagem do proprietário (nome, descrição, endereço, região, país, coordenadas; campos ausentes vêm `null`).
+> - Rota: [`GET /trips/{id}/places`](api/trips/list-trip-places.md) lista, paginados, os locais do catálogo `places` usados pelas atividades de uma viagem do proprietário (nome, descrição, endereço, região, país, coordenadas; campos ausentes vêm `null`).
 > - Infraestrutura sem rota: `ExternalPlaceClient` consulta o Foursquare Places (`places/{id}` e `places/search`) com cache em memória. O RF-07 usa a busca no feed. A API de detalhe continua pendente.
 > - Banco (V2): `places` ganhou categoria, interesse, bairro, foto, duração estimada e nível de preço (nulo = "Não informado"); `place_opening_hours` guarda os horários por dia da semana.
 > - Lacunas: não há rota de detalhe de um local, e `GET /trips/{id}/places` ainda não devolve esses campos, os horários nem a origem do dado (`source`, `external_id`, `source_url`). Excluir um local preserva nome e coordenadas das atividades (`place_id` passa a `NULL`).
@@ -502,7 +503,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 
 | ID | Questão ou divergência | RFs |
 | --- | --- | --- |
-| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04 |
+| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_id`), e os destinos têm tabela própria (`destinations`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04 |
 | Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
 | Q-08 | Qual será a fonte do detalhe? O nível de preço 1–4 basta para "custos"? | RF-06 |

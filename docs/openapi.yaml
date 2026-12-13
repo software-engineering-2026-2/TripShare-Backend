@@ -11,7 +11,8 @@ info:
     A versão 2.0 acompanhou a remodelação do banco: a viagem não tem mais destino próprio
     (as paradas são itinerários) e as datas são obrigatórias. A versão 2.1 incluiu as consultas
     de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
-    A versão 2.2 inclui os roteiros diários e seu salvamento manual.
+    A versão 2.2 inclui os roteiros diários e seu salvamento manual. Desde a migration V4, as
+    paradas usam destinationId, que substitui placeId.
     A versão 2.3 inclui o Feed Explorar e a inclusão de atrações.
 servers:
   - url: http://localhost:8080
@@ -612,8 +613,8 @@ paths:
       operationId: getTripExplore
       summary: Consulta atrações do destino da viagem.
       description: |
-        Exige perfil ativo e propriedade. Usa a parada indicada, o destino fixo pesquisável
-        ou a única parada pesquisável, conforme os parâmetros e os dados da viagem.
+        Exige perfil ativo e propriedade. Usa a parada indicada, o destino fixo da viagem
+        ou a única parada com destino, conforme os parâmetros e os dados da viagem.
         O provedor aplica a categoria solicitada. O backend verifica também a correspondência
         a pelo menos um interesse salvo pelo mapeamento de categorias, quando houver.
         A resposta segue a ordem da busca e contém até 50 cards.
@@ -673,7 +674,7 @@ paths:
               schema: {$ref: '#/components/schemas/Error'}
               example: {status: 404, message: Itinerary not found}
         '409':
-          description: Destino não pesquisável ou seleção de parada necessária.
+          description: Viagem sem destino ou seleção de parada necessária.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -763,7 +764,7 @@ paths:
       summary: Lista os lugares do catálogo usados pela viagem.
       description: |
         Exige perfil ativo e propriedade da viagem. Retorna, sem repetição, os lugares de places
-        referenciados pelos itinerários (place_id) ou pelas atividades da viagem, ordenados por
+        referenciados pelas atividades da viagem, sem os destinos das paradas, ordenados por
         nome e UUID crescentes. Não chama Foursquare ou outro provedor e não importa dados.
         Dados desconhecidos permanecem nulos. Página vazia retorna 200 com totais.
         Consulta somente de leitura com isolamento padrão.
@@ -821,7 +822,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
-          description: User profile not found para perfil ausente; Trip not found para viagem ausente; Place not found
+          description: User profile not found para perfil ausente; Trip not found para viagem ausente; Destination not found
             para local informado inexistente.
           content:
             application/json:
@@ -829,7 +830,7 @@ paths:
                 $ref: '#/components/schemas/Error'
               example:
                 status: 404
-                message: Place not found
+                message: Destination not found
         '500':
           $ref: '#/components/responses/DatabaseFailure'
         '503':
@@ -852,7 +853,7 @@ paths:
                 tripId: 40000000-0000-0000-0000-000000000001
                 name: Lisboa
                 description: null
-                placeId: null
+                destinationId: null
                 startDate: '2027-01-10'
                 endDate: '2027-01-12'
         '409':
@@ -866,7 +867,7 @@ paths:
                 status: 409
                 message: Itinerary period must be inside the trip period
       description: Exige perfil ativo e propriedade da viagem. Período inclusivo contido na viagem; sobreposição entre
-        paradas permitida. Local opcional precisa existir no catálogo; nenhuma chamada externa. Cria somente itinerário,
+        paradas permitida. Destino opcional precisa existir em destinations; nenhuma chamada externa. Cria somente itinerário,
         sem dias/atividades. Transacional. Repetir cria outra parada. Sem Location.
       requestBody:
         required: true
@@ -899,7 +900,7 @@ paths:
                     tripId: 40000000-0000-0000-0000-000000000001
                     name: Lisboa
                     description: null
-                    placeId: null
+                    destinationId: null
                     startDate: '2027-01-10'
                     endDate: '2027-01-12'
                 page: 0
@@ -949,7 +950,7 @@ paths:
                 tripId: 40000000-0000-0000-0000-000000000001
                 name: Lisboa
                 description: null
-                placeId: null
+                destinationId: null
                 startDate: '2027-01-10'
                 endDate: '2027-01-12'
         '401':
@@ -990,7 +991,7 @@ paths:
                 tripId: 40000000-0000-0000-0000-000000000001
                 name: Lisboa
                 description: null
-                placeId: null
+                destinationId: null
                 startDate: '2027-01-10'
                 endDate: '2027-01-12'
         '401':
@@ -1013,7 +1014,7 @@ paths:
         '409':
           $ref: '#/components/responses/ItineraryPeriodConflict'
       description: 'Exige perfil ativo e propriedade da viagem. Campos ausentes/nulos preservam valores; {} é aceito.
-        Nome/descrição com trim; descrição vazia limpa para null. placeId não nulo substitui por local existente;
+        Nome/descrição com trim; descrição vazia limpa para null. destinationId não nulo substitui por destino existente;
         não é possível desvincular com null. Viagem imutável. Datas efetivas devem estar na viagem.
         preserva o roteiro diário. Operação transacional.'
       requestBody:
@@ -1105,7 +1106,7 @@ components:
       schema: {type: integer, format: int32, minimum: 1, default: 20}
   responses:
     ItineraryNotFound:
-      description: User profile not found, Trip not found, Itinerary not found (ausente ou de outra viagem). Na edição, também Place not found para local enviado inexistente.
+      description: User profile not found, Trip not found, Itinerary not found (ausente ou de outra viagem). Na edição, também Destination not found para destino enviado inexistente.
       content:
         application/json:
           schema:
@@ -1240,11 +1241,11 @@ components:
           type: string
           nullable: true
           description: Salva com trim(); vazia vira null.
-        placeId:
+        destinationId:
           type: string
           format: uuid
           nullable: true
-          description: UUID de lugar existente no catálogo; sem importação externa.
+          description: UUID de destino existente em destinations; sem importação externa.
         startDate:
           type: string
           format: date
@@ -1253,7 +1254,7 @@ components:
           format: date
     UpdateItineraryRequest:
       type: object
-      description: Campos opcionais; null preserva valor. {} aceito. Descrição vazia limpa; placeId null preserva vínculo,
+      description: Campos opcionais; null preserva valor. {} aceito. Descrição vazia limpa; destinationId null preserva vínculo,
         sem opção de removê-lo. tripId não é editável.
       properties:
         name:
@@ -1267,11 +1268,11 @@ components:
           type: string
           nullable: true
           description: Salva com trim(); vazia vira null.
-        placeId:
+        destinationId:
           type: string
           format: uuid
           nullable: true
-          description: UUID de lugar existente no catálogo; sem importação externa.
+          description: UUID de destino existente em destinations; sem importação externa.
         startDate:
           type: string
           format: date
@@ -1287,7 +1288,7 @@ components:
         - tripId
         - name
         - description
-        - placeId
+        - destinationId
         - startDate
         - endDate
       properties:
@@ -1306,11 +1307,11 @@ components:
           type: string
           nullable: true
           description: Salva com trim(); vazia vira null.
-        placeId:
+        destinationId:
           type: string
           format: uuid
           nullable: true
-          description: UUID de lugar existente no catálogo; sem importação externa.
+          description: UUID de destino existente em destinations; sem importação externa.
         startDate:
           type: string
           format: date

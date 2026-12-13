@@ -2,7 +2,7 @@
 
 `GET /trips/{id}/places` · `operationId: getTripPlaces` · RF relacionado: [RF-06](../../especificacao-do-projeto.md#rf-06--consultar-detalhes-de-locais-e-atividades)
 
-Retorna uma página com os lugares do catálogo `places` usados pela viagem: os referenciados pelos itinerários (paradas) e pelas atividades. Útil para montar o mapa e a lista de pontos da viagem.
+Retorna uma página com os lugares do catálogo `places` usados pelas atividades da viagem. As cidades das paradas são destinos, não lugares, e não aparecem. Útil para montar o mapa e a lista de pontos da viagem.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI: TripPlaces e Place](../../openapi.yaml)
 
@@ -19,11 +19,11 @@ Exige `Authorization: Bearer <ID_TOKEN_DO_FIREBASE>`, perfil ativo e propriedade
 ## Regras da consulta
 
 1. Valida perfil, situação e propriedade da viagem.
-2. Seleciona os lugares cujo `id` aparece em `itineraries.place_id` ou em `activities.place_id` da viagem. Cada lugar aparece uma vez, mesmo se usado várias vezes.
+2. Seleciona os lugares cujo `id` aparece em `activities.place_id` da viagem. Cada lugar aparece uma vez, mesmo se usado várias vezes.
 3. Ordena por `name` crescente e UUID crescente para desempate, conforme a ordenação do banco.
 4. Retorna a página e os totais. Viagem sem lugares ou página além dos resultados retorna `200` com lista vazia.
 
-Itinerários e atividades sem `place_id` não aparecem, mesmo que tenham coordenadas próprias. Não há busca, filtros ou ordenação personalizável. A operação não chama Foursquare nem `ExternalPlaceClient` e não importa lugares.
+Atividades sem `place_id` não aparecem, mesmo que tenham coordenadas próprias. Não há busca, filtros ou ordenação personalizável. A operação não chama Foursquare nem `ExternalPlaceClient` e não importa lugares.
 
 ## Exemplo de chamada
 

@@ -28,14 +28,14 @@ public class ItineraryService {
     private final ItineraryRepository itineraryRepository;
     private final TripRepository tripRepository;
     private final UserRepository userRepository;
-    private final PlaceRepository placeRepository;
+    private final DestinationRepository destinationRepository;
 
     public ItineraryService(ItineraryRepository itineraryRepository, TripRepository tripRepository,
-                            UserRepository userRepository, PlaceRepository placeRepository) {
+                            UserRepository userRepository, DestinationRepository destinationRepository) {
         this.itineraryRepository = itineraryRepository;
         this.tripRepository = tripRepository;
         this.userRepository = userRepository;
-        this.placeRepository = placeRepository;
+        this.destinationRepository = destinationRepository;
     }
 
     @Transactional
@@ -43,8 +43,8 @@ public class ItineraryService {
                                              AuthenticatedUser identity) {
         Trip trip = ownedTrip(tripId, identity);
         validatePeriod(trip, request.startDate(), request.endDate());
-        Place place = findPlace(request.placeId());
-        Itinerary itinerary = Itinerary.create(trip, request.name(), request.description(), place,
+        Destination destination = findDestination(request.destinationId());
+        Itinerary itinerary = Itinerary.create(trip, request.name(), request.description(), destination,
                 request.startDate(), request.endDate());
         return ItineraryResponse.from(itineraryRepository.saveAndFlush(itinerary));
     }
@@ -80,8 +80,8 @@ public class ItineraryService {
         LocalDate startDate = request.startDate() != null ? request.startDate() : itinerary.getStartDate();
         LocalDate endDate = request.endDate() != null ? request.endDate() : itinerary.getEndDate();
         validatePeriod(trip, startDate, endDate);
-        Place place = findPlace(request.placeId());
-        itinerary.update(request.name(), request.description(), place, startDate, endDate);
+        Destination destination = findDestination(request.destinationId());
+        itinerary.update(request.name(), request.description(), destination, startDate, endDate);
         return ItineraryResponse.from(itineraryRepository.saveAndFlush(itinerary));
     }
 
@@ -115,9 +115,9 @@ public class ItineraryService {
                 .orElseThrow(() -> new ItineraryException(ITINERARY_NOT_FOUND));
     }
 
-    private Place findPlace(UUID placeId) {
-        return placeId == null ? null : placeRepository.findById(placeId)
-                .orElseThrow(() -> new ItineraryException(PLACE_NOT_FOUND));
+    private Destination findDestination(UUID destinationId) {
+        return destinationId == null ? null : destinationRepository.findById(destinationId)
+                .orElseThrow(() -> new ItineraryException(DESTINATION_NOT_FOUND));
     }
 
     private static void validatePeriod(Trip trip, LocalDate startDate, LocalDate endDate) {

@@ -28,7 +28,7 @@ Duas rotas com a mesma resposta, porque os cards do feed ainda não têm `placeI
 
 | Rota | Uso |
 | --- | --- |
-| `GET /places/{placeId}` | Local já no catálogo: atividade, parada ou carrinho. Não chama serviço externo. |
+| `GET /places/{placeId}` | Local já no catálogo: atividade ou carrinho. Não chama serviço externo. |
 | `GET /places/external/{source}/{externalId}` | Card do Feed Explorar. Usa o catálogo, se o local já existir; caso contrário, consulta o Foursquare, sem gravar. |
 
 ```json

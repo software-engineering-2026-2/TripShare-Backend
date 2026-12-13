@@ -8,7 +8,7 @@ import java.util.UUID;
 public record UpdateItineraryRequest(
         @Size(max = 120) @Pattern(regexp = "(?s).*\\S.*") String name,
         String description,
-        UUID placeId,
+        UUID destinationId,
         LocalDate startDate,
         LocalDate endDate) {
 }

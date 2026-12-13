@@ -15,6 +15,7 @@ import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
 
+/** Attraction or venue a traveler can visit. Cities are {@link Destination}s. */
 @Entity
 @Table(name = "places", uniqueConstraints = @UniqueConstraint(
         name = "uq_places_external", columnNames = {"source", "external_id"}))
@@ -24,6 +25,12 @@ public class Place {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
+
+    /** Destination of the trip that imported this place; null when unknown. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "destination_id", foreignKey = @ForeignKey(name = "fk_places_destination"))
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private Destination destination;
 
     @Column(nullable = false, columnDefinition = "text")
     private String name;

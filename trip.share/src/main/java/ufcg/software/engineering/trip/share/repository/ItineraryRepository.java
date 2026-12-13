@@ -15,6 +15,6 @@ public interface ItineraryRepository extends JpaRepository<Itinerary, UUID> {
 
     List<Itinerary> findByTripIdOrderByStartDateAscNameAscIdAsc(UUID tripId, Pageable pageable);
 
-    @Query("SELECT i FROM Itinerary i JOIN FETCH i.place WHERE i.trip.id = :tripId")
-    List<Itinerary> findWithPlacesByTripId(UUID tripId);
+    @Query("SELECT i FROM Itinerary i JOIN FETCH i.destination WHERE i.trip.id = :tripId")
+    List<Itinerary> findWithDestinationsByTripId(UUID tripId);
 }

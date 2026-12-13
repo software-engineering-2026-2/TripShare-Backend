@@ -6,7 +6,7 @@ A rota exige ID token Firebase, perfil ativo e propriedade da viagem. Envie `Con
 
 | Campo | Regra |
 | --- | --- |
-| `placeId` | UUID de um local do catálogo. É uma das duas formas de identificar o local. |
+| `placeId` | UUID de um local do catálogo (`places`), nunca de um destino. É uma das duas formas de identificar o local. |
 | `source`, `externalId` | Referência do [Feed Explorar](explore-trip.md). Envie ambos, com `source` igual a `FOURSQUARE`, quando usar referência externa. |
 | `durationMinutes` | Inteiro obrigatório de 1 a 1440, confirmado pelo viajante. |
 | `dayId` | UUID opcional de um dia da viagem. |
@@ -74,5 +74,7 @@ Para prosseguir, reenvie o mesmo corpo com o valor de `confirmation`. A API reca
 | `403` | Perfil suspenso ou viagem alheia. |
 | `404` | Perfil, viagem ou local inexistente, ou dia ausente da viagem. Os erros específicos são `Place not found` e `Day not found in this trip`. |
 | `503` | Fonte externa ou banco indisponível. |
+
+Um local importado do Foursquare guarda o destino fixo da viagem, se houver. Um local que já está no catálogo não muda.
 
 A inclusão e a atualização do planejamento são atômicas. Consulte também as [convenções da API](../conventions.md).

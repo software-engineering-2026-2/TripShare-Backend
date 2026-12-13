@@ -11,12 +11,18 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 | [Convenções da API](api/conventions.md) | Autenticação, formatos, paginação, erros compartilhados, transações e preparação dos exemplos. | Ao interpretar o comportamento comum das rotas. |
 | [OpenAPI](openapi.yaml) | Contrato estruturado das operações de autenticação, perfis, viagens, paradas, roteiros diários, Feed Explorar e carrinho. | Ao integrar clientes, conferir schemas ou validar exemplos. |
 | [Guia do banco](database.md) | PostgreSQL, comandos de operação, Flyway, reset após a remodelação, seeds, modelo de planejamento (`trips → itinerary_days → activities`, carrinho `cart_items`, preferências e detalhes de locais da V2), integridade, exclusão, consultas, testes e diagrama. | Antes de alterar persistência, relacionamentos, consultas ou operações do banco. |
-| [Dicionário de dados](database-dictionary.md) | Referência das tabelas das migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`, com tipos, nulabilidade, valores padrão, constraints, índices e triggers. | Para conferir definições de armazenamento e mapeamentos. |
+| [Dicionário de dados](database-dictionary.md) | Referência das tabelas das migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`, com tipos, nulabilidade, valores padrão, constraints, índices e triggers. | Para conferir definições de armazenamento e mapeamentos. |
 | [Autenticação](auth.md) | Fluxo de cadastro e login com Firebase e Spring Security, validação do token e consulta ao perfil no PostgreSQL. | Para entender a autenticação ou investigar erros de login e cadastro. |
 | [Plano dos RFs essenciais parciais](requirements/essential-rfs-implementation-plan.md) | Proposta de implementação de RF-01, RF-02, RF-04 e RF-06: decisões pendentes, contratos, tarefas e critérios de aceite por PR. | Antes de implementar um desses RFs. As decisões listadas ainda precisam de aprovação. |
 | [Plano do RF-01](requirements/RF-01/requisitos.md) | Proposta de implementação do RF-01 (aceite dos termos): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-01. |
 | [Plano do RF-04](requirements/RF-04/requisitos.md) | Proposta de implementação do RF-04 (destino da viagem): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-04. |
 | [Plano do RF-06](requirements/RF-06/requisitos.md) | Proposta de implementação do RF-06 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-06. |
+| [Plano do RF-09](requirements/RF-09/requisitos.md) | Proposta de implementação do RF-09 (itens não alocados): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-09. |
+| [Plano do RF-10](requirements/RF-10/requisitos.md) | Proposta de implementação do RF-10 (restrições de horário): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-10. |
+| [Plano do RF-11](requirements/RF-11/requisitos.md) | Proposta de implementação do RF-11 (roteiro inteligente): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-11. |
+| [Plano do RF-14](requirements/RF-14/requisitos.md) | Proposta de implementação do RF-14 (timeline e modos de visualização): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-14. |
+| [Plano do RF-15](requirements/RF-15/requisitos.md) | Proposta de implementação do RF-15 (roteiro no mapa): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-15. |
+| [Plano do RF-16](requirements/RF-16/requisitos.md) | Proposta de implementação do RF-16 (preferências de viagem): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-16. |
 
 ## Documentação relacionada
 

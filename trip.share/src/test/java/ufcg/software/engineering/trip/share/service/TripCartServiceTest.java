@@ -42,6 +42,7 @@ import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
 import ufcg.software.engineering.trip.share.models.Activity;
 import ufcg.software.engineering.trip.share.models.CartItem;
+import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.ItineraryDay;
 import ufcg.software.engineering.trip.share.models.Place;
 import ufcg.software.engineering.trip.share.models.TimeConstraint;
@@ -59,6 +60,7 @@ class TripCartServiceTest {
     private static final UUID PLACE_ID = UUID.randomUUID();
     private static final UUID DAY_ID = UUID.randomUUID();
     private static final UUID ITEM_ID = UUID.randomUUID();
+    private static final UUID DESTINATION_ID = UUID.fromString("90000000-0000-0000-0000-000000000001");
     private static final String SOURCE = ExternalPlaceData.SOURCE;
     private static final String EXTERNAL_ID = "museum-1";
     private static final LocalDate DATE = LocalDate.of(2030, 1, 10);
@@ -338,8 +340,12 @@ class TripCartServiceTest {
     }
 
     @Test
-    void importsAfterOpeningTransactionAndUsesTheCanonicalRowReturnedByTheDatabase() {
+    void importsAfterOpeningTransactionWithTheTripDestinationAndUsesTheRowReturnedByTheDatabase() {
         lockTrip();
+        Destination destination = Destination.create("TEST", "city", "Cidade", null, null, "BR",
+                BigDecimal.ONE, BigDecimal.ONE);
+        setField(destination, "id", DESTINATION_ID);
+        setField(trip, "destination", destination);
         when(places.findBySourceAndExternalId(SOURCE, EXTERNAL_ID))
                 .thenReturn(Optional.empty(), Optional.empty(), Optional.of(place));
         when(provider.findByExternalId(EXTERNAL_ID)).thenReturn(Optional.of(externalData(EXTERNAL_ID)));
@@ -353,7 +359,7 @@ class TripCartServiceTest {
         order.verify(transactions).getTransaction(any());
         order.verify(trips).ownedTripForUpdate(TRIP_ID, OWNER);
         order.verify(places).insertExternalPlace(SOURCE, EXTERNAL_ID, "Nome da fonte", "Descrição", null, null,
-                null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, DESTINATION_ID);
         order.verify(places).findBySourceAndExternalId(SOURCE, EXTERNAL_ID);
         order.verify(cart).save(any(CartItem.class));
     }
@@ -369,8 +375,22 @@ class TripCartServiceTest {
 
         assertThat(conflict.warnings()).containsExactly(new Warning(OUTSIDE_DAY_WINDOW, DAY_ID, List.of(0)));
         verify(places, never()).insertExternalPlace(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any());
+                any(), any(), any(), any(), any(), any());
         assertNothingSaved();
+    }
+
+    @Test
+    void importsPlaceWithoutDestinationWhenTheTripHasNone() {
+        lockTrip();
+        when(places.findBySourceAndExternalId(SOURCE, EXTERNAL_ID))
+                .thenReturn(Optional.empty(), Optional.empty(), Optional.of(place));
+        when(provider.findByExternalId(EXTERNAL_ID)).thenReturn(Optional.of(externalData(EXTERNAL_ID)));
+        saveCartItem(1);
+
+        service.add(TRIP_ID, external(null), OWNER);
+
+        verify(places).insertExternalPlace(SOURCE, EXTERNAL_ID, "Nome da fonte", "Descrição", null, null,
+                null, null, null, null, null, null, null, null, null);
     }
 
     private void loadCatalog() {

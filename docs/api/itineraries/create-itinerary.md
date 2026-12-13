@@ -2,7 +2,7 @@
 
 `POST /trips/{id}/itineraries` · `operationId: createItinerary` · RF relacionado: [RF-04](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens)
 
-Cria uma parada manual na viagem, com local do catálogo opcional e sem gerar dias ou atividades.
+Cria uma parada manual na viagem, com destino opcional e sem gerar dias ou atividades.
 
 [Índice](../README.md) · [Convenções e erros comuns](../conventions.md) · [OpenAPI](../../openapi.yaml)
 
@@ -18,7 +18,7 @@ O body JSON é obrigatório; envie `Content-Type: application/json`.
 | --- | --- | --- | --- |
 | `name` | String | Sim | Não branco; até 120 caracteres antes de `trim()`. |
 | `description` | String ou `null` | Não | Salva com `trim()`; vazia ou só espaços vira `null`. |
-| `placeId` | UUID ou `null` | Não | Deve existir no catálogo local, quando informado. |
+| `destinationId` | UUID ou `null` | Não | Deve existir em `destinations`, quando informado. |
 | `startDate` | Data | Sim | `YYYY-MM-DD`; dentro da viagem. |
 | `endDate` | Data | Sim | Igual ou posterior ao início, dentro da viagem. |
 
@@ -26,7 +26,9 @@ Campos desconhecidos são ignorados; `tripId` é obtido exclusivamente do caminh
 
 ## Regras de negócio
 
-O intervalo é inclusivo; datas iguais representam um dia e os limites podem coincidir com os da viagem. Itinerários podem se sobrepor. Não há exigência de datas futuras. A parada pode ter apenas nome, sem `placeId`; um local informado é consultado no catálogo, sem importação nem chamada a provedor externo.
+O intervalo é inclusivo; datas iguais representam um dia e os limites podem coincidir com os da viagem. Itinerários podem se sobrepor. Não há exigência de datas futuras. A parada pode ter apenas nome, sem `destinationId`; um destino informado é consultado em `destinations`, sem importação nem chamada a provedor externo.
+
+O campo `placeId`, usado antes da V4, não existe mais nesta rota. Como campos desconhecidos são ignorados, enviá-lo não gera erro e não altera o destino.
 
 ## Exemplo e resposta
 
@@ -45,7 +47,7 @@ curl -i -X POST "$BASE_URL/trips/$TRIP_ID/itineraries" \
   "tripId": "40000000-0000-0000-0000-000000000001",
   "name": "Lisboa",
   "description": null,
-  "placeId": null,
+  "destinationId": null,
   "startDate": "2027-01-10",
   "endDate": "2027-01-12"
 }
@@ -57,18 +59,18 @@ curl -i -X POST "$BASE_URL/trips/$TRIP_ID/itineraries" \
 | `tripId` | UUID da viagem; vínculo imutável. |
 | `name` | Nome salvo com `trim()`. |
 | `description` | Texto salvo com `trim()`; `null` quando não informado ou vazio. |
-| `placeId` | UUID do lugar existente no catálogo, ou `null`; não é um ID externo. |
+| `destinationId` | UUID do destino em `destinations`, ou `null`; não é um ID externo nem o UUID de um local. |
 | `startDate`, `endDate` | Datas inclusivas `YYYY-MM-DD`. |
 
-A resposta não incorpora dias, atividades ou dados completos do lugar; não inclui timestamps.
+A resposta não incorpora dias, atividades ou dados completos do destino; não inclui timestamps.
 
 ## Erros
 
 | HTTP | Mensagem literal | Condição |
 | --- | --- | --- |
-| `400` | `Invalid request body` | Body ausente/ilegível, nome ausente/branco/acima de 120, datas ausentes ou inválidas, UUID de local malformado. |
+| `400` | `Invalid request body` | Body ausente/ilegível, nome ausente/branco/acima de 120, datas ausentes ou inválidas, UUID de destino malformado. |
 | `400` | `End date cannot be before start date` | Fim anterior ao início. |
-| `404` | `Place not found` | Local informado não existe. |
+| `404` | `Destination not found` | Destino informado não existe. |
 | `409` | `Itinerary period must be inside the trip period` | Intervalo fora da viagem. |
 
 Também se aplicam os [erros compartilhados](../conventions.md#erros-compartilhados): `401` por token ausente/inválido, `403` por perfil suspenso ou viagem alheia, `404` por perfil/viagem ausente e `500`/`503` de infraestrutura. Os erros tratados usam `{status, message}`; erros de conversão do framework não têm esse envelope garantido.

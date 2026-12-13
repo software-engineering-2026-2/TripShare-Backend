@@ -125,7 +125,7 @@ Desktop não substitui os comandos acima. Variáveis e credenciais de desenvolvi
 `trip.share/.env.example`; copie para `.env` na raiz do repositório quando necessário.
 
 **O esquema foi remodelado a partir de uma nova `V1__create_schema.sql`, seguida por
-`V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`.** Bancos locais criados
+`V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`.** Bancos locais criados
 com as antigas V1–V8 falham na validação do Flyway e precisam ser recriados. Isso apaga os dados locais;
 se quiser guardá-los, faça um dump antes (na raiz do repositório, com o PostgreSQL iniciado):
 
@@ -140,7 +140,7 @@ Os seeds usam UIDs fictícios e não habilitam login real.
 
 Consulte a [modelagem e o diagrama](docs/database.md) e o [dicionário de dados](docs/database-dictionary.md).
 O planejamento segue `trips → itinerary_days → activities`; as paradas (`itineraries`) e o carrinho (`cart_items`)
-também pertencem à viagem, e `places` é o catálogo de locais.
+também pertencem à viagem. `destinations` guarda os destinos, em geral cidades, e `places` é o catálogo de atrações.
 
 ## Estrutura do projeto
 

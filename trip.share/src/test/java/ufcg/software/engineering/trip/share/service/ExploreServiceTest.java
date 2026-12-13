@@ -44,6 +44,7 @@ import ufcg.software.engineering.trip.share.exceptions.ExploreException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
 import ufcg.software.engineering.trip.share.exceptions.ItineraryException;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
+import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.Interest;
 import ufcg.software.engineering.trip.share.models.Itinerary;
 import ufcg.software.engineering.trip.share.models.Place;
@@ -62,6 +63,8 @@ class ExploreServiceTest {
     private static final UUID STOP_ID = UUID.fromString("20000000-0000-0000-0000-000000000001");
     private static final AuthenticatedUser IDENTITY = new AuthenticatedUser("uid", "owner@example.com");
     private static final LocalDate DATE = LocalDate.of(2026, 12, 1);
+    private static final BigDecimal LATITUDE = new BigDecimal("38.722520");
+    private static final BigDecimal LONGITUDE = new BigDecimal("-9.139370");
     private static final String MUSEUM = "4bf58dd8d48988d181941735";
     private static final String CAFE = "4bf58dd8d48988d16d941735";
     private static final String UNMAPPED = "4bf58dd8d48988d16c941735";
@@ -85,15 +88,13 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withSelectedStop_usesItsCatalogCoordinatesBeforeFixedDestination() {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", "Lisboa", "PT"));
-        Place stopPlace = localPlace("Sintra", "Lisboa", "PT");
+    void getTripExplore_withSelectedStop_usesItsCoordinatesBeforeFixedDestination() {
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         BigDecimal latitude = new BigDecimal("38.8");
         BigDecimal longitude = new BigDecimal("-9.4");
-        ReflectionTestUtils.setField(stopPlace, "latitude", latitude);
-        ReflectionTestUtils.setField(stopPlace, "longitude", longitude);
+        Destination sintra = Destination.create("TEST", "sintra", "Sintra", null, null, "PT", latitude, longitude);
         when(itineraryRepository.findByIdAndTripId(STOP_ID, TRIP_ID))
-                .thenReturn(Optional.of(itinerary(trip, stopPlace)));
+                .thenReturn(Optional.of(itinerary(trip, sintra)));
         ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byCoordinates(
                 latitude, longitude, null, List.of(), 50);
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of());
@@ -106,9 +107,9 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withFixedDestination_usesTextWithoutLookingUpStops() {
-        ownedTripWithDestination(localPlace("São Paulo", "SP", "BR"));
-        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("São Paulo, SP, BR", null, List.of(), 50);
+    void getTripExplore_withFixedDestination_usesItsCoordinatesWithoutLookingUpStops() {
+        ownedTripWithDestination(city("São Paulo"));
+        ExternalPlaceSearchQuery query = searchIn(List.of());
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of());
 
         assertThat(service.getTripExplore(TRIP_ID, null, null, IDENTITY)).isEmpty();
@@ -118,12 +119,10 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withOneSearchableStop_fallsBackToThatStop() {
-        Trip trip = ownedTripWithDestination(localPlace("Sem país", null, null));
-        when(itineraryRepository.findWithPlacesByTripId(TRIP_ID)).thenReturn(List.of(
-                itinerary(trip, localPlace("Sem país", "Minas Gerais", null)),
-                itinerary(trip, localPlace("Sintra", null, "PT"))));
-        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("Sintra, PT", null, List.of(), 50);
+    void getTripExplore_withOneStopDestination_fallsBackToThatStop() {
+        Trip trip = ownedTripWithDestination(null);
+        when(itineraryRepository.findWithDestinationsByTripId(TRIP_ID)).thenReturn(List.of(itinerary(trip, city("Sintra"))));
+        ExternalPlaceSearchQuery query = searchIn(List.of());
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of());
 
         assertThat(service.getTripExplore(TRIP_ID, null, null, IDENTITY)).isEmpty();
@@ -132,11 +131,11 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withSeveralSearchableStops_requiresSelectionEvenWhenTheyShareAPlace() {
+    void getTripExplore_withSeveralStopDestinations_requiresSelectionEvenWhenTheyShareOne() {
         Trip trip = ownedTripWithDestination(null);
-        Place place = localPlace("Sintra", null, "PT");
-        when(itineraryRepository.findWithPlacesByTripId(TRIP_ID))
-                .thenReturn(List.of(itinerary(trip, place), itinerary(trip, place)));
+        Destination sintra = city("Sintra");
+        when(itineraryRepository.findWithDestinationsByTripId(TRIP_ID))
+                .thenReturn(List.of(itinerary(trip, sintra), itinerary(trip, sintra)));
 
         assertThatThrownBy(() -> service.getTripExplore(TRIP_ID, null, null, IDENTITY))
                 .isInstanceOfSatisfying(ExploreException.class,
@@ -145,10 +144,9 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withoutSearchableDestination_returnsDestinationRequired() {
-        Trip trip = ownedTripWithDestination(null);
-        when(itineraryRepository.findWithPlacesByTripId(TRIP_ID))
-                .thenReturn(List.of(itinerary(trip, localPlace("Sem país", null, null))));
+    void getTripExplore_withoutAnyDestination_returnsDestinationRequired() {
+        ownedTripWithDestination(null);
+        when(itineraryRepository.findWithDestinationsByTripId(TRIP_ID)).thenReturn(List.of());
 
         assertThatThrownBy(() -> service.getTripExplore(TRIP_ID, null, null, IDENTITY))
                 .isInstanceOfSatisfying(ExploreException.class,
@@ -157,8 +155,8 @@ class ExploreServiceTest {
     }
 
     @Test
-    void getTripExplore_withSelectedStopWithoutCatalogPlace_doesNotFallBackToFixedDestination() {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", "Lisboa", "PT"));
+    void getTripExplore_withSelectedStopWithoutDestination_doesNotFallBackToFixedDestination() {
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         when(itineraryRepository.findByIdAndTripId(STOP_ID, TRIP_ID))
                 .thenReturn(Optional.of(itinerary(trip, null)));
 
@@ -171,7 +169,7 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withStopOutsideTrip_rejectsBeforeExternalSearch() {
-        ownedTripWithDestination(localPlace("Lisboa", "Lisboa", "PT"));
+        ownedTripWithDestination(city("Lisboa"));
         when(itineraryRepository.findByIdAndTripId(STOP_ID, TRIP_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.getTripExplore(TRIP_ID, STOP_ID, null, IDENTITY))
@@ -197,7 +195,7 @@ class ExploreServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {" ", "123,456", "abc/def"})
     void getTripExplore_withInvalidCategory_rejectsBeforeExternalSearch(String category) {
-        ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        ownedTripWithDestination(city("Lisboa"));
 
         assertThatThrownBy(() -> service.getTripExplore(TRIP_ID, null, category, IDENTITY))
                 .isInstanceOfSatisfying(ExploreException.class,
@@ -217,7 +215,7 @@ class ExploreServiceTest {
             "WINERIES,4bf58dd8d48988d14b941735"
     })
     void getTripExplore_withSavedInterest_filtersUsingFoursquareTaxonomy(String interest, String category) {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         saveInterest(trip, interest);
         when(externalPlaceClient.searchPlaces(argThat(query -> query.categories().contains(category))))
                 .thenReturn(List.of(
@@ -233,10 +231,10 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withCategoryAndInterests_appliesBothAndPreservesOrderOfMatches() {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         saveInterest(trip, "MUSEUMS");
         saveInterest(trip, "CAFES");
-        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("Lisboa, PT", null, List.of(UNMAPPED), 50);
+        ExternalPlaceSearchQuery query = searchIn(List.of(UNMAPPED));
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of(
                 externalPlace("second", "Café temático", UNMAPPED, CAFE),
                 externalPlace("only-category", "Outro ponto", UNMAPPED),
@@ -251,8 +249,8 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withoutSavedInterests_matchesExplicitUnmappedCategory() {
-        ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
-        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("Lisboa, PT", null, List.of(UNMAPPED), 50);
+        ownedTripWithDestination(city("Lisboa"));
+        ExternalPlaceSearchQuery query = searchIn(List.of(UNMAPPED));
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of(
                 externalPlace("match", "Outra atração", UNMAPPED)));
 
@@ -262,11 +260,11 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withParentCategory_keepsMatchingDescendantsReturnedByProvider() {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         saveInterest(trip, "RESTAURANTS");
         String restaurant = "4d4b7105d754a06374d81259";
         String chineseRestaurant = "4bf58dd8d48988d145941735";
-        ExternalPlaceSearchQuery query = ExternalPlaceSearchQuery.byNear("Lisboa, PT", null, List.of(restaurant), 50);
+        ExternalPlaceSearchQuery query = searchIn(List.of(restaurant));
         when(externalPlaceClient.searchPlaces(query)).thenReturn(List.of(
                 externalPlace("match", "Restaurante chinês", chineseRestaurant)));
 
@@ -276,7 +274,7 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withProviderAndCatalogData_mapsCardsWithEstimatedHoursAndScopesAlreadyAddedToTrip() {
-        Place destination = localPlace("Lisboa", null, "PT");
+        Destination destination = city("Lisboa");
         ownedTripWithDestination(destination);
         UUID otherTripId = UUID.randomUUID();
         Trip otherTrip = Trip.create(owner, "Outra viagem", null, DATE, DATE);
@@ -319,7 +317,7 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withMoreThanFiftyResults_capsCardsWithoutReordering() {
-        ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        ownedTripWithDestination(city("Lisboa"));
         List<ExternalPlaceData> matches = IntStream.rangeClosed(1, 55)
                 .mapToObj(number -> externalPlace("place-" + number, "Atração " + number)).toList();
         when(externalPlaceClient.searchPlaces(any())).thenReturn(matches);
@@ -331,7 +329,7 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withNoMatch_returnsEmptyWithoutCatalogLookup() {
-        Trip trip = ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        Trip trip = ownedTripWithDestination(city("Lisboa"));
         saveInterest(trip, "MUSEUMS");
         when(externalPlaceClient.searchPlaces(any())).thenReturn(List.of(externalPlace("cafe", "Café", CAFE)));
 
@@ -341,7 +339,7 @@ class ExploreServiceTest {
 
     @Test
     void getTripExplore_withProviderFailure_propagatesUnavailable() {
-        ownedTripWithDestination(localPlace("Lisboa", null, "PT"));
+        ownedTripWithDestination(city("Lisboa"));
         when(externalPlaceClient.searchPlaces(any())).thenThrow(new ExternalPlaceException(SOURCE_UNAVAILABLE));
 
         assertThatThrownBy(() -> service.getTripExplore(TRIP_ID, null, null, IDENTITY))
@@ -350,22 +348,24 @@ class ExploreServiceTest {
         verifyNoInteractions(placeRepository);
     }
 
-    private Trip ownedTripWithDestination(Place destination) {
+    private Trip ownedTripWithDestination(Destination destination) {
         Trip trip = Trip.create(owner, "Viagem", null, DATE, DATE);
         ReflectionTestUtils.setField(trip, "destination", destination);
         when(tripRepository.findById(TRIP_ID)).thenReturn(Optional.of(trip));
         return trip;
     }
 
-    private static Itinerary itinerary(Trip trip, Place place) {
-        return Itinerary.create(trip, "Parada", null, place, DATE, DATE);
+    private static Itinerary itinerary(Trip trip, Destination destination) {
+        return Itinerary.create(trip, "Parada", null, destination, DATE, DATE);
     }
 
-    private static Place localPlace(String name, String region, String country) {
-        Place place = Place.create(name, "MANUAL");
-        ReflectionTestUtils.setField(place, "region", region);
-        ReflectionTestUtils.setField(place, "countryCode", country);
-        return place;
+    private static Destination city(String name) {
+        return Destination.create("TEST", name, name, null, null, "PT", LATITUDE, LONGITUDE);
+    }
+
+    /** Search around the coordinates shared by every {@link #city(String)}. */
+    private static ExternalPlaceSearchQuery searchIn(List<String> categories) {
+        return ExternalPlaceSearchQuery.byCoordinates(LATITUDE, LONGITUDE, null, categories, 50);
     }
 
     private static void saveInterest(Trip trip, String code) {

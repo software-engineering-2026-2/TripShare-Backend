@@ -48,7 +48,7 @@ class ItineraryManagementPostgresIT {
     private static final UUID TRIP = UUID.fromString("40000000-0000-0000-0000-000000000001");
     private static final UUID CITY = UUID.fromString("60000000-0000-0000-0000-000000000001");
     private static final UUID BEACH = UUID.fromString("60000000-0000-0000-0000-000000000002");
-    private static final UUID PLACE = UUID.fromString("30000000-0000-0000-0000-000000000003");
+    private static final UUID DESTINATION = UUID.fromString("90000000-0000-0000-0000-000000000002");
     private static final String PATH = "/trips/" + TRIP;
     private static final String COLLECTION = PATH + "/itineraries";
 
@@ -117,21 +117,21 @@ class ItineraryManagementPostgresIT {
         create("""
                 {"name":" Manual ","description":" Texto ","startDate":"2030-01-10","endDate":"2030-01-14"}
                 """).andExpect(status().isCreated()).andExpect(jsonPath("$.name").value("Manual"))
-                .andExpect(jsonPath("$.placeId").isEmpty());
+                .andExpect(jsonPath("$.destinationId").isEmpty());
         UUID id = jdbc.queryForObject("SELECT id FROM itineraries WHERE name='Manual'", UUID.class);
         assertThat(count("SELECT count(*) FROM itinerary_days")).isEqualTo(5);
         assertThat(count("SELECT count(*) FROM activities")).isEqualTo(3);
         edit(id, """
-                {"name":" Edited ","description":" ","placeId":"%s","startDate":"2030-01-11","endDate":"2030-01-13"}
-                """.formatted(PLACE)).andExpect(status().isOk()).andExpect(jsonPath("$.description").isEmpty());
+                {"name":" Edited ","description":" ","destinationId":"%s","startDate":"2030-01-11","endDate":"2030-01-13"}
+                """.formatted(DESTINATION)).andExpect(status().isOk()).andExpect(jsonPath("$.description").isEmpty());
         mvc.perform(get(COLLECTION + "/" + id).header("Authorization", "Bearer owner")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Edited")).andExpect(jsonPath("$.tripId").value(TRIP.toString()))
-                .andExpect(jsonPath("$.placeId").value(PLACE.toString())).andExpect(jsonPath("$.description").isEmpty())
+                .andExpect(jsonPath("$.destinationId").value(DESTINATION.toString())).andExpect(jsonPath("$.description").isEmpty())
                 .andExpect(jsonPath("$.startDate").value("2030-01-11")).andExpect(jsonPath("$.endDate").value("2030-01-13"));
         assertThat(count("""
                 SELECT count(*) FROM itineraries WHERE id=? AND name='Edited' AND description IS NULL
-                AND trip_id=? AND place_id=? AND start_date='2030-01-11' AND end_date='2030-01-13'
-                """, id, TRIP, PLACE)).isOne();
+                AND trip_id=? AND destination_id=? AND start_date='2030-01-11' AND end_date='2030-01-13'
+                """, id, TRIP, DESTINATION)).isOne();
         verifyNoInteractions(externalPlaces);
     }
 
@@ -160,6 +160,7 @@ class ItineraryManagementPostgresIT {
         assertThat(count("SELECT count(*) FROM activities WHERE name='Beach day'")).isOne();
         assertThat(count("SELECT count(*) FROM trips WHERE id=?", TRIP)).isOne();
         assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
+        assertThat(count("SELECT count(*) FROM destinations")).isEqualTo(2);
         mvc.perform(get(COLLECTION + "/" + CITY).header("Authorization", "Bearer owner"))
                 .andExpect(status().isNotFound());
         mvc.perform(get(COLLECTION + "/" + BEACH).header("Authorization", "Bearer owner"))

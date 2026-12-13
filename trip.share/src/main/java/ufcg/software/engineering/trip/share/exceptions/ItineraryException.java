@@ -6,7 +6,7 @@ public class ItineraryException extends RuntimeException {
         PERIOD_OUTSIDE_TRIP,
         CONFIRMATION_REQUIRED,
         ITINERARY_NOT_FOUND,
-        PLACE_NOT_FOUND
+        DESTINATION_NOT_FOUND
     }
 
     private final Reason reason;

@@ -15,6 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.Place;
 
 @DataJpaTest
@@ -40,6 +41,7 @@ class PlaceRepositoryPostgresIT {
     }
 
     @Autowired private PlaceRepository places;
+    @Autowired private DestinationRepository destinations;
     @Autowired private EntityManager entityManager;
 
     private void sql(String statement, Object... parameters) {
@@ -66,15 +68,12 @@ class PlaceRepositoryPostgresIT {
         }
     }
 
-    private UUID itinerary(UUID trip, Place place) {
+    private UUID itinerary(UUID trip) {
         UUID id = UUID.randomUUID();
         sql("""
                 INSERT INTO itineraries(id, trip_id, name, start_date, end_date)
                 VALUES (?1, ?2, 'Stop', '2030-01-10', '2030-01-12')
                 """, id, trip);
-        if (place != null) {
-            sql("UPDATE itineraries SET place_id = ?1 WHERE id = ?2", place.getId(), id);
-        }
         return id;
     }
 
@@ -99,11 +98,11 @@ class PlaceRepositoryPostgresIT {
         Place other = places.save(Place.create("Aardvark", "test"));
         places.save(Place.create("Unused", "test"));
         places.flush();
-        UUID stop = itinerary(TRIP, beta);
+        UUID stop = itinerary(TRIP);
         activity(stop, alpha1);
-        activity(itinerary(TRIP, null), alpha2);
+        activity(itinerary(TRIP), alpha2);
         activity(stop, beta);
-        itinerary(OTHER_TRIP, other);
+        activity(itinerary(OTHER_TRIP), other);
         entityManager.clear();
 
         var firstPage = places.findUsedByTrip(TRIP, PageRequest.of(0, 2));
@@ -128,7 +127,9 @@ class PlaceRepositoryPostgresIT {
                 """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
                 new BigDecimal("12.345678"), new BigDecimal("-54.123456"), "rich-1", "https://example.invalid/rich",
                 rich.getId());
-        activity(itinerary(TRIP, rich), sparse);
+        UUID stop = itinerary(TRIP);
+        activity(stop, rich);
+        activity(stop, sparse);
         entityManager.clear();
 
         var found = places.findUsedByTrip(TRIP, PageRequest.of(0, 20)).getContent();
@@ -152,5 +153,28 @@ class PlaceRepositoryPostgresIT {
         assertThat(sparsePlace.getCountryCode()).isNull();
         assertThat(sparsePlace.getLatitude()).isNull();
         assertThat(sparsePlace.getLongitude()).isNull();
+        assertThat(sparsePlace.getDestination()).isNull();
+    }
+
+    @Test
+    void insertExternalPlace_shouldLinkOptionalDestinationAndKeepTheFirstImport() {
+        Destination city = destinations.saveAndFlush(Destination.create("test", "city", "City", null, null, "BR",
+                new BigDecimal("-10"), new BigDecimal("-30")));
+        Destination other = destinations.saveAndFlush(Destination.create("test", "other", "Other", null, null, "BR",
+                new BigDecimal("-11"), new BigDecimal("-31")));
+
+        insertPlace("linked", city.getId());
+        insertPlace("linked", other.getId());
+        insertPlace("unlinked", null);
+        entityManager.clear();
+
+        assertThat(places.findBySourceAndExternalId("test", "linked").orElseThrow().getDestination().getId())
+                .isEqualTo(city.getId());
+        assertThat(places.findBySourceAndExternalId("test", "unlinked").orElseThrow().getDestination()).isNull();
+    }
+
+    private void insertPlace(String externalId, UUID destinationId) {
+        places.insertExternalPlace("test", externalId, "Imported", null, null, null, null, null, null, null, null,
+                null, null, null, destinationId);
     }
 }

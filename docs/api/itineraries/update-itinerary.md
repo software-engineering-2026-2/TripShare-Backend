@@ -18,10 +18,12 @@ Exige `Content-Type: application/json` e body; `{}` é aceito. Campos ausentes o
 | --- | --- |
 | `name` | Até 120 caracteres antes de `trim()`, padrão Java `(?s).*\S.*`, não branco (aceita quebras de linha com conteúdo não branco). |
 | `description` | Salva com `trim()`; vazia ou apenas espaços remove a descrição, salvando `null`. |
-| `placeId` | Substitui por local existente; não chama provedor externo. |
+| `destinationId` | Substitui por destino existente; não chama provedor externo. |
 | `startDate`, `endDate` | Datas `YYYY-MM-DD`; combinadas com o valor atual quando apenas uma é enviada. |
 
-Não é possível remover o vínculo de local enviando `null`: ele preserva o valor. `tripId` não é editável; campos desconhecidos são ignorados.
+Não é possível remover o vínculo de destino enviando `null`: ele preserva o valor. `tripId` não é editável; campos desconhecidos são ignorados.
+
+O campo `placeId`, usado antes da V4, não existe mais nesta rota. Como campos desconhecidos são ignorados, enviá-lo não gera erro e não altera o destino.
 
 ## Regras de período
 
@@ -44,7 +46,7 @@ curl -i -X PATCH "$BASE_URL/trips/$TRIP_ID/itineraries/$ITINERARY_ID" \
   "tripId": "40000000-0000-0000-0000-000000000001",
   "name": "Lisboa histórica",
   "description": null,
-  "placeId": null,
+  "destinationId": null,
   "startDate": "2027-01-10",
   "endDate": "2027-01-12"
 }
@@ -56,19 +58,19 @@ curl -i -X PATCH "$BASE_URL/trips/$TRIP_ID/itineraries/$ITINERARY_ID" \
 | `tripId` | UUID da viagem; vínculo imutável. |
 | `name` | Nome salvo com `trim()`. |
 | `description` | Texto salvo com `trim()`; `null` quando não informado ou vazio. |
-| `placeId` | UUID do lugar existente no catálogo, ou `null`; não é um ID externo. |
+| `destinationId` | UUID do destino em `destinations`, ou `null`; não é um ID externo nem o UUID de um local. |
 | `startDate`, `endDate` | Datas inclusivas `YYYY-MM-DD`. |
 
-A resposta não incorpora dias, atividades ou dados completos do lugar; não inclui timestamps.
+A resposta não incorpora dias, atividades ou dados completos do destino; não inclui timestamps.
 
 ## Erros
 
 | HTTP | Mensagem literal | Condição |
 | --- | --- | --- |
-| `400` | `Invalid request body` | Body ausente/inválido, nome branco/acima de 120, data ou UUID de local inválido. |
+| `400` | `Invalid request body` | Body ausente/inválido, nome branco/acima de 120, data ou UUID de destino inválido. |
 | `400` | `End date cannot be before start date` | Período efetivo invertido. |
 | `404` | `Itinerary not found` | Itinerário ausente ou de outra viagem. |
-| `404` | `Place not found` | Novo local não existe. |
+| `404` | `Destination not found` | Novo destino não existe. |
 | `409` | `Itinerary period must be inside the trip period` | Período efetivo fora da viagem. |
 
 Também se aplicam os [erros compartilhados](../conventions.md#erros-compartilhados): `401` por token ausente/inválido, `403` por perfil suspenso ou viagem alheia, `404` por perfil/viagem ausente e `500`/`503` de infraestrutura. Os erros tratados usam `{status, message}`; erros de conversão do framework não têm esse envelope garantido.

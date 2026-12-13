@@ -9,7 +9,7 @@ public record ItineraryResponse(
         UUID tripId,
         String name,
         String description,
-        UUID placeId,
+        UUID destinationId,
         LocalDate startDate,
         LocalDate endDate) {
 
@@ -19,7 +19,7 @@ public record ItineraryResponse(
                 itinerary.getTrip().getId(),
                 itinerary.getName(),
                 itinerary.getDescription(),
-                itinerary.getPlace() == null ? null : itinerary.getPlace().getId(),
+                itinerary.getDestination() == null ? null : itinerary.getDestination().getId(),
                 itinerary.getStartDate(),
                 itinerary.getEndDate());
     }

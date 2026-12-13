@@ -85,12 +85,12 @@ class TripPlacesApiTest {
         return placeRepository.saveAndFlush(Place.create(name, "DEMO"));
     }
 
-    private UUID insertItinerary(UUID tripId, Place place) {
+    private UUID insertItinerary(UUID tripId) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO itineraries (id, trip_id, place_id, name, start_date, end_date, created_at, updated_at)
-                VALUES (?, ?, ?, 'Parada', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                """, id, tripId, place == null ? null : place.getId(), START, START.plusDays(2));
+                INSERT INTO itineraries (id, trip_id, name, start_date, end_date, created_at, updated_at)
+                VALUES (?, ?, 'Parada', ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """, id, tripId, START, START.plusDays(2));
         return id;
     }
 
@@ -112,9 +112,9 @@ class TripPlacesApiTest {
     }
 
     @Test
-    void getPlaces_defaultPagination_shouldReturnPlacesOfItinerariesAndActivitiesOrderedByName() throws Exception {
+    void getPlaces_defaultPagination_shouldReturnPlacesOfActivitiesOrderedByName() throws Exception {
         UUID tripId = createTrip("valid-token");
-        Place city = savePlace("Beta City");
+        Place sparse = savePlace("Beta Park");
         Place rich = savePlace("Alpha Museum");
         jdbc.update("""
                 UPDATE places SET description = ?, address = ?, region = ?, country_code = ?,
@@ -122,7 +122,8 @@ class TripPlacesApiTest {
                 WHERE id = ?
                 """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
                 new BigDecimal("12.345678"), new BigDecimal("-54.123456"), rich.getId());
-        UUID itineraryId = insertItinerary(tripId, city);
+        UUID itineraryId = insertItinerary(tripId);
+        insertActivity(itineraryId, sparse);
         insertActivity(itineraryId, rich);
 
         getPlaces("valid-token", tripId, "")
@@ -136,7 +137,7 @@ class TripPlacesApiTest {
                 .andExpect(jsonPath("$.content[0].countryCode").value("BR"))
                 .andExpect(jsonPath("$.content[0].latitude").value(12.345678))
                 .andExpect(jsonPath("$.content[0].longitude").value(-54.123456))
-                .andExpect(jsonPath("$.content[1].id").value(city.getId().toString()))
+                .andExpect(jsonPath("$.content[1].id").value(sparse.getId().toString()))
                 .andExpect(jsonPath("$.content[1].address").isEmpty())
                 .andExpect(jsonPath("$.content[1].latitude").isEmpty())
                 .andExpect(jsonPath("$.page").value(0))
@@ -150,7 +151,7 @@ class TripPlacesApiTest {
     void getPlaces_placeUsedSeveralTimes_shouldAppearOnce() throws Exception {
         UUID tripId = createTrip("valid-token");
         Place place = savePlace("Alpha");
-        UUID itineraryId = insertItinerary(tripId, place);
+        UUID itineraryId = insertItinerary(tripId);
         insertActivity(itineraryId, place);
         insertActivity(itineraryId, place);
 
@@ -167,9 +168,8 @@ class TripPlacesApiTest {
         Place used = savePlace("Used");
         savePlace("Unused");
         Place otherTripPlace = savePlace("Other trip");
-        UUID itineraryWithoutPlace = insertItinerary(tripId, null);
-        insertActivity(itineraryWithoutPlace, used);
-        insertItinerary(otherTripId, otherTripPlace);
+        insertActivity(insertItinerary(tripId), used);
+        insertActivity(insertItinerary(otherTripId), otherTripPlace);
 
         getPlaces("valid-token", tripId, "")
                 .andExpect(status().isOk())
@@ -181,7 +181,8 @@ class TripPlacesApiTest {
     @Test
     void getPlaces_secondPage_shouldRespectPageAndSize() throws Exception {
         UUID tripId = createTrip("valid-token");
-        UUID itineraryId = insertItinerary(tripId, savePlace("Alpha"));
+        UUID itineraryId = insertItinerary(tripId);
+        insertActivity(itineraryId, savePlace("Alpha"));
         insertActivity(itineraryId, savePlace("Beta"));
         Place gamma = savePlace("Gamma");
         insertActivity(itineraryId, gamma);
@@ -212,7 +213,7 @@ class TripPlacesApiTest {
     @Test
     void getPlaces_sizeAboveLimit_shouldClampTo100() throws Exception {
         UUID tripId = createTrip("valid-token");
-        insertItinerary(tripId, savePlace("Alpha"));
+        insertActivity(insertItinerary(tripId), savePlace("Alpha"));
 
         getPlaces("valid-token", tripId, "?size=500")
                 .andExpect(status().isOk())

@@ -383,15 +383,14 @@ class TripManagementPostgresIT {
     void placesListsCatalogEntriesUsedByTheTrip() throws Exception {
         mvc.perform(get(PATH + "/places").header("Authorization", "Bearer owner"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(3))
-                .andExpect(jsonPath("$.content[0].name").value("Demo Beach Town"))
-                .andExpect(jsonPath("$.content[1].name").value("Demo City"))
-                .andExpect(jsonPath("$.content[2].name").value("Demo Museum"))
-                .andExpect(jsonPath("$.content[2].countryCode").value("BR"));
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].name").value("Demo Beach"))
+                .andExpect(jsonPath("$.content[1].name").value("Demo Museum"))
+                .andExpect(jsonPath("$.content[1].countryCode").value("BR"));
         jdbc.update("DELETE FROM places WHERE external_id = 'demo-museum'");
         mvc.perform(get(PATH + "/places").header("Authorization", "Bearer owner"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(2));
-        assertThat(count("SELECT count(*) FROM activities WHERE place_id IS NULL")).isEqualTo(3);
+                .andExpect(jsonPath("$.totalElements").value(1));
+        assertThat(count("SELECT count(*) FROM activities WHERE place_id IS NULL")).isEqualTo(2);
     }
 }

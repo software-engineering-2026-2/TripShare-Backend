@@ -20,6 +20,7 @@ import ufcg.software.engineering.trip.share.dto.ExternalPlaceData;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceSearchQuery;
 import ufcg.software.engineering.trip.share.exceptions.ExploreException;
 import ufcg.software.engineering.trip.share.exceptions.ItineraryException;
+import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.Interest;
 import ufcg.software.engineering.trip.share.models.Itinerary;
 import ufcg.software.engineering.trip.share.models.Place;
@@ -50,7 +51,7 @@ public class ExploreService {
             UUID tripId, UUID itineraryId, String category, AuthenticatedUser identity) {
         Trip trip = tripService.ownedTrip(tripId, identity);
         String categoryId = normalizeCategory(category);
-        Place destination = resolveDestination(tripId, trip, itineraryId);
+        Destination destination = resolveDestination(tripId, trip, itineraryId);
         Set<Interest> interests = trip.getInterests();
         Set<String> interestCategories = interests.stream()
                 .flatMap(interest -> FoursquareCategoryMapping.categoryIdsForInterest(interest.getCode()).stream())
@@ -72,21 +73,20 @@ public class ExploreService {
         return buildCards(tripId, results);
     }
 
-    private Place resolveDestination(UUID tripId, Trip trip, UUID itineraryId) {
+    private Destination resolveDestination(UUID tripId, Trip trip, UUID itineraryId) {
         if (itineraryId != null) {
-            Place selected = itineraryRepository.findByIdAndTripId(itineraryId, tripId)
-                    .orElseThrow(() -> new ItineraryException(ITINERARY_NOT_FOUND)).getPlace();
-            if (!isSearchable(selected)) {
+            Destination selected = itineraryRepository.findByIdAndTripId(itineraryId, tripId)
+                    .orElseThrow(() -> new ItineraryException(ITINERARY_NOT_FOUND)).getDestination();
+            if (selected == null) {
                 throw new ExploreException(DESTINATION_REQUIRED);
             }
             return selected;
         }
-        if (isSearchable(trip.getDestination())) {
+        if (trip.getDestination() != null) {
             return trip.getDestination();
         }
-        List<Place> candidates = itineraryRepository.findWithPlacesByTripId(tripId).stream()
-                .map(Itinerary::getPlace)
-                .filter(ExploreService::isSearchable)
+        List<Destination> candidates = itineraryRepository.findWithDestinationsByTripId(tripId).stream()
+                .map(Itinerary::getDestination)
                 .limit(2)
                 .toList();
         return switch (candidates.size()) {
@@ -94,11 +94,6 @@ public class ExploreService {
             case 1 -> candidates.get(0);
             default -> throw new ExploreException(ITINERARY_SELECTION_REQUIRED);
         };
-    }
-
-    private static boolean isSearchable(Place place) {
-        return place != null && ((place.getLatitude() != null && place.getLongitude() != null)
-                || (hasText(place.getName()) && hasText(place.getCountryCode())));
     }
 
     private static String normalizeCategory(String category) {

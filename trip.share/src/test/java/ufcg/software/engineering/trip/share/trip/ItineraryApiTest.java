@@ -84,12 +84,12 @@ class ItineraryApiTest {
         return id;
     }
 
-    private UUID place(String name) {
+    private UUID destination(String name) {
         UUID id = UUID.randomUUID();
         jdbc.update("""
-                INSERT INTO places (id,name,source,created_at,updated_at)
-                VALUES (?,?,'DEMO',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
-                """, id, name);
+                INSERT INTO destinations (id,name,source,external_id,country_code,latitude,longitude,created_at,updated_at)
+                VALUES (?,?,'DEMO',?,'BR',-10,-30,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)
+                """, id, name, id.toString());
         return id;
     }
 
@@ -122,7 +122,7 @@ class ItineraryApiTest {
                 {"name":"  Centro  ","description":"  Museus  ","startDate":"2030-01-10","endDate":"2030-01-10"}
                 """).andExpect(status().isCreated()).andExpect(jsonPath("$.id").isNotEmpty())
                 .andExpect(jsonPath("$.tripId").value(trip.toString())).andExpect(jsonPath("$.name").value("Centro"))
-                .andExpect(jsonPath("$.description").value("Museus")).andExpect(jsonPath("$.placeId").isEmpty())
+                .andExpect(jsonPath("$.description").value("Museus")).andExpect(jsonPath("$.destinationId").isEmpty())
                 .andExpect(jsonPath("$.startDate").value("2030-01-10")).andExpect(jsonPath("$.endDate").value("2030-01-10"))
                 .andExpect(jsonPath("$.days").doesNotExist()).andExpect(jsonPath("$.activities").doesNotExist());
         call(HttpMethod.GET, collection + "/" + createdId(), "owner", null).andExpect(status().isOk())
@@ -134,26 +134,27 @@ class ItineraryApiTest {
     }
 
     @Test
-    void createAndEditItinerary_catalogPlace_shouldValidateAndReplaceWithoutNetwork() throws Exception {
-        UUID first = place("Centro");
-        UUID second = place("Praia");
+    void createAndEditItinerary_destination_shouldValidateAndReplaceWithoutNetwork() throws Exception {
+        UUID first = destination("Centro");
+        UUID second = destination("Praia");
         create("""
-                {"name":"Parada","placeId":"%s","startDate":"2030-01-10","endDate":"2030-01-12"}
-                """.formatted(first)).andExpect(status().isCreated()).andExpect(jsonPath("$.placeId").value(first.toString()));
+                {"name":"Parada","destinationId":"%s","startDate":"2030-01-10","endDate":"2030-01-12"}
+                """.formatted(first)).andExpect(status().isCreated()).andExpect(jsonPath("$.destinationId").value(first.toString()));
         UUID id = createdId();
-        edit(id, "{\"placeId\":\"" + second + "\"}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.placeId").value(second.toString()));
-        edit(id, "{\"placeId\":null}").andExpect(status().isOk())
-                .andExpect(jsonPath("$.placeId").value(second.toString()));
-        edit(id, "{\"name\":\"Do not save\",\"placeId\":\"" + UUID.randomUUID() + "\"}")
-                .andExpect(status().isNotFound());
+        edit(id, "{\"destinationId\":\"" + second + "\"}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.destinationId").value(second.toString()));
+        edit(id, "{\"destinationId\":null}").andExpect(status().isOk())
+                .andExpect(jsonPath("$.destinationId").value(second.toString()));
+        edit(id, "{\"name\":\"Do not save\",\"destinationId\":\"" + UUID.randomUUID() + "\"}")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Destination not found"));
         call(HttpMethod.GET, collection + "/" + id, "owner", null).andExpect(status().isOk())
-                .andExpect(jsonPath("$.name").value("Parada")).andExpect(jsonPath("$.placeId").value(second.toString()));
+                .andExpect(jsonPath("$.name").value("Parada")).andExpect(jsonPath("$.destinationId").value(second.toString()));
         create("""
-                {"name":"Missing","placeId":"%s","startDate":"2030-01-10","endDate":"2030-01-12"}
+                {"name":"Missing","destinationId":"%s","startDate":"2030-01-10","endDate":"2030-01-12"}
                 """.formatted(UUID.randomUUID())).andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM itineraries", Integer.class)).isOne();
-        assertThat(jdbc.queryForObject("SELECT place_id FROM itineraries WHERE id=?", UUID.class, id)).isEqualTo(second);
+        assertThat(jdbc.queryForObject("SELECT destination_id FROM itineraries WHERE id=?", UUID.class, id)).isEqualTo(second);
         verifyNoInteractions(externalPlaces);
     }
 
@@ -167,7 +168,7 @@ class ItineraryApiTest {
             "{\"name\":\"Parada\",\"startDate\":null,\"endDate\":\"2030-01-12\"}",
             "{\"name\":\"Parada\",\"startDate\":\"invalid\",\"endDate\":\"2030-01-12\"}",
             "{\"name\":\"Parada\",\"startDate\":\"2030-01-12\",\"endDate\":\"2030-01-10\"}",
-            "{\"name\":\"Parada\",\"placeId\":\"invalid\",\"startDate\":\"2030-01-10\",\"endDate\":\"2030-01-12\"}"
+            "{\"name\":\"Parada\",\"destinationId\":\"invalid\",\"startDate\":\"2030-01-10\",\"endDate\":\"2030-01-12\"}"
     })
     void createItinerary_invalidBody_shouldReturn400WithoutSaving(String body) throws Exception {
         create(body).andExpect(status().isBadRequest());
@@ -210,7 +211,7 @@ class ItineraryApiTest {
                 {"name":"Parada","description":"Original","startDate":"2030-01-10","endDate":"2030-01-12"}
                 """).andExpect(status().isCreated());
         UUID id = createdId();
-        for (String body : new String[]{"{}", "{\"name\":null,\"description\":null,\"startDate\":null,\"endDate\":null,\"placeId\":null}"}) {
+        for (String body : new String[]{"{}", "{\"name\":null,\"description\":null,\"startDate\":null,\"endDate\":null,\"destinationId\":null}"}) {
             edit(id, body).andExpect(status().isOk()).andExpect(jsonPath("$.name").value("Parada"))
                     .andExpect(jsonPath("$.description").value("Original"))
                     .andExpect(jsonPath("$.startDate").value("2030-01-10")).andExpect(jsonPath("$.endDate").value("2030-01-12"));
@@ -254,7 +255,7 @@ class ItineraryApiTest {
                 .andExpect(jsonPath("$.content[1].id").value(second.toString()))
                 .andExpect(jsonPath("$.content[2].id").value(third.toString()))
                 .andExpect(jsonPath("$.content[0].tripId").value(trip.toString()))
-                .andExpect(jsonPath("$.content[0].description").isEmpty()).andExpect(jsonPath("$.content[0].placeId").isEmpty())
+                .andExpect(jsonPath("$.content[0].description").isEmpty()).andExpect(jsonPath("$.content[0].destinationId").isEmpty())
                 .andExpect(jsonPath("$.content[0].days").doesNotExist()).andExpect(jsonPath("$.content[0].activities").doesNotExist())
                 .andExpect(jsonPath("$.page").value(0)).andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(4)).andExpect(jsonPath("$.totalPages").value(1))

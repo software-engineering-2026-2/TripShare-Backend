@@ -31,7 +31,7 @@ curl -i -X GET "$BASE_URL/trips/$TRIP_ID/itineraries/$ITINERARY_ID" \
   "tripId": "40000000-0000-0000-0000-000000000001",
   "name": "Lisboa",
   "description": null,
-  "placeId": null,
+  "destinationId": null,
   "startDate": "2027-01-10",
   "endDate": "2027-01-12"
 }
@@ -43,10 +43,10 @@ curl -i -X GET "$BASE_URL/trips/$TRIP_ID/itineraries/$ITINERARY_ID" \
 | `tripId` | UUID da viagem; vínculo imutável. |
 | `name` | Nome salvo com `trim()`. |
 | `description` | Texto salvo com `trim()`; `null` quando não informado ou vazio. |
-| `placeId` | UUID do lugar existente no catálogo, ou `null`; não é um ID externo. |
+| `destinationId` | UUID do destino em `destinations`, ou `null`; não é um ID externo nem o UUID de um local. |
 | `startDate`, `endDate` | Datas inclusivas `YYYY-MM-DD`. |
 
-A resposta não incorpora dias, atividades ou dados completos do lugar; não inclui timestamps.
+A resposta não incorpora dias, atividades ou dados completos do destino; não inclui timestamps.
 
 ## Erros
 

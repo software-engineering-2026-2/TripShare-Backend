@@ -6,10 +6,10 @@ A rota exige ID token Firebase, perfil ativo e propriedade da viagem. O parâmet
 
 | Parâmetro de consulta | Regra |
 | --- | --- |
-| `itineraryId` | UUID opcional de uma parada da viagem. A seleção explícita usa o local dessa parada. |
+| `itineraryId` | UUID opcional de uma parada da viagem. A seleção explícita usa o destino dessa parada. |
 | `category` | ID alfanumérico opcional da categoria no Foursquare. Espaços nas extremidades são removidos. |
 
-Sem seleção explícita, a rota usa o destino fixo pesquisável ou, na ausência dele, a única parada pesquisável. Um local pesquisável tem um par de coordenadas ou nome e país, com região quando disponível. Se houver várias paradas pesquisáveis e faltar destino fixo pesquisável, escolha a desejada em `itineraryId`.
+Sem seleção explícita, a rota usa o destino fixo da viagem ou, na ausência dele, o da única parada com destino. A busca usa as coordenadas do destino, que são obrigatórias em `destinations`. Se houver várias paradas com destino e faltar o destino fixo, escolha a desejada em `itineraryId`.
 
 O Foursquare aplica a categoria informada. Quando há interesses salvos, a API verifica também se alguma categoria retornada corresponde a pelo menos um deles no mapeamento do TripShare. Sem categoria explícita, os IDs mapeados para os interesses são enviados como filtro ao Foursquare. Viagens sem preferências podem consultar qualquer categoria. A busca devolve até 50 cards na ordem do provedor. [Referência de busca do Foursquare](https://docs.foursquare.com/fsq-developers-places/reference/place-search)
 

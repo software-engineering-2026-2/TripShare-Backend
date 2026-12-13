@@ -1,6 +1,6 @@
 # Referência das rotas
 
-Este diretório documenta as vinte e duas operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), viagens (`TripController`), paradas (`ItineraryController`), roteiros diários, Feed Explorar e inclusão no carrinho. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql`, `V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`), nas quais a viagem tem período obrigatório, paradas e um roteiro por data.
+Este diretório documenta as vinte e duas operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), viagens (`TripController`), paradas (`ItineraryController`), roteiros diários, Feed Explorar e inclusão no carrinho. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`), nas quais a viagem tem período obrigatório, paradas e um roteiro por data.
 
 Para entender **para que serve** cada rota no produto, consulte o RF correspondente na [especificação](../especificacao-do-projeto.md). A coluna RF abaixo usa os identificadores oficiais `RF-01`–`RF-16`.
 
@@ -18,7 +18,7 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 | `DELETE` | `/trips/{id}` | Excluir viagem e seu planejamento mediante confirmação. | RF-05 | [Excluir viagem](trips/delete-trip.md) | `deleteTrip` |
 | `GET` | `/trips/{id}/explore` | Pesquisar atrações do destino e indicar as já adicionadas. | RF-07 | [Consultar Feed Explorar](trips/explore-trip.md) | `getTripExplore` |
 | `POST` | `/trips/{id}/cart-items` | Incluir atração no carrinho ou no roteiro. | RF-08 | [Incluir atração](trips/add-cart-item.md) | `addTripCartItem` |
-| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelos itinerários e atividades. | RF-06 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
+| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelas atividades. | RF-06 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
 | `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | RF-04 | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
 | `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | RF-04 | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
 | `GET` | `/trips/{id}/itineraries/{itineraryId}` | Consultar uma parada vinculada à viagem. | RF-04 | [Consultar itinerário](itineraries/get-itinerary.md) | `getItinerary` |

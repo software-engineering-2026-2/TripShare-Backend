@@ -1,6 +1,6 @@
 # Dicionário de dados — TripShare
 
-PostgreSQL 16, migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
+PostgreSQL 16, migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`. Gerado a partir do catálogo real; SQL versionado é a fonte de verdade.
 
 Ver [modelo, regras e diagrama](database.md). `NULL` representa informação opcional ou desconhecida.
 
@@ -131,6 +131,42 @@ CREATE TRIGGER trg_cart_items_day BEFORE INSERT OR UPDATE OF trip_id, itinerary_
 CREATE TRIGGER trg_cart_items_updated_at BEFORE UPDATE ON public.cart_items FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
 ```
 
+## destinations
+
+Destinos escolhidos para viagens e paradas, em geral cidades (RF-04). As atrações ficam em `places`. `municipality` diferencia destinos homônimos da mesma região.
+
+| Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
+|---|---|---|---|
+| `id` | `uuid` | Não | `gen_random_uuid()` |
+| `source` | `text` | Não | `—` |
+| `external_id` | `text` | Não | `—` |
+| `name` | `text` | Não | `—` |
+| `municipality` | `text` | Sim | `—` |
+| `region` | `text` | Sim | `—` |
+| `country_code` | `character(2)` | Não | `—` |
+| `latitude` | `numeric(9,6)` | Não | `—` |
+| `longitude` | `numeric(9,6)` | Não | `—` |
+| `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
+| `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
+
+Constraints:
+
+```sql
+ck_destinations_coordinates: CHECK ((((latitude >= ('-90'::integer)::numeric) AND (latitude <= (90)::numeric)) AND ((longitude >= ('-180'::integer)::numeric) AND (longitude <= (180)::numeric))));
+ck_destinations_country: CHECK ((country_code ~ '^[A-Z]{2}$'::text));
+ck_destinations_external_id: CHECK ((btrim(external_id) <> ''::text));
+ck_destinations_name: CHECK ((btrim(name) <> ''::text));
+ck_destinations_source: CHECK ((btrim(source) <> ''::text));
+pk_destinations: PRIMARY KEY (id);
+uq_destinations_external: UNIQUE (source, external_id);
+```
+
+Triggers:
+
+```sql
+CREATE TRIGGER trg_destinations_updated_at BEFORE UPDATE ON public.destinations FOR EACH ROW EXECUTE FUNCTION touch_updated_at();
+```
+
 ## interests
 
 Lista de referência de interesses (RF-07, RF-16), inserida pela V2: `BEACHES`, `TRAILS`, `RESTAURANTS`, `CAFES`, `MUSEUMS`, `LANDMARKS` e `WINERIES`, com rótulos em português.
@@ -150,26 +186,26 @@ pk_interests: PRIMARY KEY (code);
 
 ## itineraries
 
-Cada parada da viagem (ex.: "Lisboa"). O período fica dentro do período da viagem e não pode ser encurtado deixando dias de fora (trigger `validate_itinerary_period`).
+Cada parada da viagem (ex.: "Lisboa"), com destino opcional. O período fica dentro do período da viagem e não pode ser encurtado deixando dias de fora (trigger `validate_itinerary_period`).
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
 | `id` | `uuid` | Não | `gen_random_uuid()` |
 | `trip_id` | `uuid` | Não | `—` |
-| `place_id` | `uuid` | Sim | `—` |
 | `name` | `character varying(120)` | Não | `—` |
 | `description` | `text` | Sim | `—` |
 | `start_date` | `date` | Não | `—` |
 | `end_date` | `date` | Não | `—` |
 | `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
+| `destination_id` | `uuid` | Sim | `—` |
 
 Constraints:
 
 ```sql
 ck_itineraries_name: CHECK ((btrim((name)::text) <> ''::text));
 ck_itineraries_period: CHECK ((end_date >= start_date));
-fk_itineraries_place: FOREIGN KEY (place_id) REFERENCES places(id) ON DELETE SET NULL;
+fk_itineraries_destination: FOREIGN KEY (destination_id) REFERENCES destinations(id) ON DELETE SET NULL;
 fk_itineraries_trip: FOREIGN KEY (trip_id) REFERENCES trips(id) ON DELETE CASCADE;
 pk_itineraries: PRIMARY KEY (id);
 ```
@@ -177,7 +213,7 @@ pk_itineraries: PRIMARY KEY (id);
 Índices adicionais:
 
 ```sql
-CREATE INDEX idx_itineraries_place ON public.itineraries USING btree (place_id);
+CREATE INDEX idx_itineraries_destination ON public.itineraries USING btree (destination_id);
 CREATE INDEX idx_itineraries_trip ON public.itineraries USING btree (trip_id, start_date);
 ```
 
@@ -242,7 +278,7 @@ uq_place_opening_hours: UNIQUE (place_id, weekday, opens_at);
 
 ## places
 
-Catálogo de cidades e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`). Os detalhes do RF-06/RF-07 (`category`, `interest_code`, `neighborhood`, `photo_url`, `estimated_duration_minutes`, `price_level` de 1 a 4) são opcionais: `NULL` significa "Não informado".
+Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`). Os detalhes do RF-06/RF-07 (`category`, `interest_code`, `neighborhood`, `photo_url`, `estimated_duration_minutes`, `price_level` de 1 a 4) são opcionais: `NULL` significa "Não informado". `destination_id` é o destino da viagem que importou o local, quando conhecido.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -265,6 +301,7 @@ Catálogo de cidades e pontos de interesse, normalmente de um provedor externo (
 | `photo_url` | `text` | Sim | `—` |
 | `estimated_duration_minutes` | `smallint` | Sim | `—` |
 | `price_level` | `smallint` | Sim | `—` |
+| `destination_id` | `uuid` | Sim | `—` |
 
 Constraints:
 
@@ -275,6 +312,7 @@ ck_places_estimated_duration: CHECK (((estimated_duration_minutes >= 1) AND (est
 ck_places_name: CHECK ((btrim(name) <> ''::text));
 ck_places_price_level: CHECK (((price_level >= 1) AND (price_level <= 4)));
 ck_places_source: CHECK ((btrim(source) <> ''::text));
+fk_places_destination: FOREIGN KEY (destination_id) REFERENCES destinations(id) ON DELETE SET NULL;
 fk_places_interest: FOREIGN KEY (interest_code) REFERENCES interests(code) ON DELETE SET NULL;
 pk_places: PRIMARY KEY (id);
 uq_places_external: UNIQUE (source, external_id);
@@ -283,6 +321,7 @@ uq_places_external: UNIQUE (source, external_id);
 Índices adicionais:
 
 ```sql
+CREATE INDEX idx_places_destination ON public.places USING btree (destination_id);
 CREATE INDEX idx_places_interest ON public.places USING btree (interest_code);
 CREATE INDEX idx_places_name ON public.places USING btree (name);
 ```
@@ -340,7 +379,7 @@ CREATE INDEX idx_trip_interests_interest ON public.trip_interests USING btree (i
 
 ## trips
 
-Viagem de um usuário, com nome, origem opcional, período obrigatório e destino fixo opcional (`destination_place_id`, RF-04). As paradas e os dias ficam em `itineraries`. Encurtar o período deixando itinerários de fora é bloqueado (trigger `validate_trip_period`). Excluir um local usado como destino também é bloqueado.
+Viagem de um usuário, com nome, origem opcional, período obrigatório e destino fixo opcional (`destination_id`, RF-04). As paradas e os dias ficam em `itineraries`. Encurtar o período deixando itinerários de fora é bloqueado (trigger `validate_trip_period`). Excluir um destino em uso por uma viagem também é bloqueado.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -353,8 +392,8 @@ Viagem de um usuário, com nome, origem opcional, período obrigatório e destin
 | `created_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `updated_at` | `timestamp with time zone` | Não | `CURRENT_TIMESTAMP` |
 | `version` | `bigint` | Não | `0` |
-| `destination_place_id` | `uuid` | Sim | `—` |
 | `itinerary_revision` | `bigint` | Não | `0` |
+| `destination_id` | `uuid` | Sim | `—` |
 
 Constraints:
 
@@ -362,7 +401,7 @@ Constraints:
 ck_trips_itinerary_revision: CHECK (itinerary_revision >= 0);
 ck_trips_name: CHECK ((btrim((name)::text) <> ''::text));
 ck_trips_period: CHECK ((end_date >= start_date));
-fk_trips_destination: FOREIGN KEY (destination_place_id) REFERENCES places(id) ON DELETE RESTRICT;
+fk_trips_destination: FOREIGN KEY (destination_id) REFERENCES destinations(id) ON DELETE RESTRICT;
 fk_trips_user: FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE;
 pk_trips: PRIMARY KEY (id);
 ```
@@ -370,7 +409,7 @@ pk_trips: PRIMARY KEY (id);
 Índices adicionais:
 
 ```sql
-CREATE INDEX idx_trips_destination ON public.trips USING btree (destination_place_id);
+CREATE INDEX idx_trips_destination ON public.trips USING btree (destination_id);
 CREATE INDEX idx_trips_user ON public.trips USING btree (user_id, start_date DESC, id);
 ```
 

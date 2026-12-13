@@ -33,6 +33,7 @@ import ufcg.software.engineering.trip.share.exceptions.CartItemException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
 import ufcg.software.engineering.trip.share.models.Activity;
 import ufcg.software.engineering.trip.share.models.CartItem;
+import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.ItineraryDay;
 import ufcg.software.engineering.trip.share.models.Place;
 import ufcg.software.engineering.trip.share.models.TimeConstraint;
@@ -118,7 +119,7 @@ public class TripCartService {
         int position = request.startsAt() == null ? 0 : checkSchedule(day, request, warnings);
         confirmWarnings(trip, request, warnings, matchingCart, matchingActivities);
 
-        Place place = knownPlace.orElseGet(() -> importPlace(external));
+        Place place = knownPlace.orElseGet(() -> importPlace(external, trip.getDestination()));
         var details = new Activity.Details(place, snapshotName(place.getName()), place.getDescription(),
                 place.getLatitude(), place.getLongitude(), request.durationMinutes().shortValue(), null, false,
                 TimeConstraint.free());
@@ -174,7 +175,7 @@ public class TripCartService {
         }
     }
 
-    private Place importPlace(ExternalPlaceData place) {
+    private Place importPlace(ExternalPlaceData place, Destination destination) {
         var location = place.location();
         String country = countryCode(location == null ? null : location.country());
         BigDecimal latitude = place.latitude();
@@ -198,7 +199,7 @@ public class TripCartService {
         Short price = place.price() == null || place.price() < 1 || place.price() > 4 ? null : place.price().shortValue();
         places.insertExternalPlace(place.source(), place.externalId(), place.name().strip(), place.description(), address,
                 location == null ? null : location.region(), country, latitude, longitude, place.sourceUrl(), category,
-                neighborhood, photo, price);
+                neighborhood, photo, price, destination == null ? null : destination.getId());
         // A concurrent import can win the unique key. Read its committed row in a new statement.
         return places.findBySourceAndExternalId(place.source(), place.externalId()).orElseThrow(TripCartService::placeNotFound);
     }

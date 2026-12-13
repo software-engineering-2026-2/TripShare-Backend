@@ -31,10 +31,10 @@ public class Trip {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private User user;
 
-    /** Optional fixed destination (RF-04); the catalog cannot delete a place in use. */
+    /** Optional fixed destination (RF-04); a destination in use cannot be deleted. */
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "destination_place_id", foreignKey = @ForeignKey(name = "fk_trips_destination"))
-    private Place destination;
+    @JoinColumn(name = "destination_id", foreignKey = @ForeignKey(name = "fk_trips_destination"))
+    private Destination destination;
 
     /** Optional preferences (RF-16). */
     @ManyToMany
