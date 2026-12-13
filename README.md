@@ -47,6 +47,7 @@ integração com PostgreSQL, não precisam dessas credenciais.
 | `FIREBASE_CREDENTIALS_FILE` | Caminho no host do JSON que o Compose monta no container. | `./.secrets/firebase.json` |
 | `FOURSQUARE_KEY_PATH` | Caminho da chave do Foursquare lido pela JVM. | `file:../.secrets/foursquare.txt`; se não existir, `file:./.secrets/foursquare.txt`. |
 | `FOURSQUARE_TIMEOUT_SECONDS` | Tempo limite, em segundos, de conexão e de resposta do Foursquare. | `5` |
+| `DESTINATIONS_TIMEOUT_SECONDS` | Tempo limite, em segundos, de cada busca de cidade no Open-Meteo, que não exige chave. | `5` |
 | `APP_LEGAL_TERMS_OF_USE_VERSION` | Versão dos Termos de Uso exigida no cadastro. | `1.0` |
 | `APP_LEGAL_PRIVACY_POLICY_VERSION` | Versão da Política de Privacidade exigida no cadastro. | `1.0` |
 
@@ -125,7 +126,7 @@ Desktop não substitui os comandos acima. Variáveis e credenciais de desenvolvi
 `trip.share/.env.example`; copie para `.env` na raiz do repositório quando necessário.
 
 **O esquema foi remodelado a partir de uma nova `V1__create_schema.sql`, seguida por
-`V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql` e `V4__separate_destinations_from_places.sql`.** Bancos locais criados
+`V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql`, `V4__separate_destinations_from_places.sql` e `V5__add_countries_and_manual_destinations.sql`.** Bancos locais criados
 com as antigas V1–V8 falham na validação do Flyway e precisam ser recriados. Isso apaga os dados locais;
 se quiser guardá-los, faça um dump antes (na raiz do repositório, com o PostgreSQL iniciado):
 

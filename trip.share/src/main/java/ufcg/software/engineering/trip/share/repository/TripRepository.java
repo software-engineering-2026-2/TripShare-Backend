@@ -7,6 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
@@ -39,6 +40,8 @@ public interface TripRepository extends JpaRepository<Trip, UUID> {
     @Query("SELECT count(c) FROM CartItem c WHERE c.trip.id = :tripId")
     long countCartItems(UUID tripId);
 
+    /** Loads the destinations together, since every listed trip shows its own. */
+    @EntityGraph(attributePaths = "destination")
     Page<Trip> findByUserId(UUID userId, Pageable pageable);
 
     long countByUserId(UUID userId);

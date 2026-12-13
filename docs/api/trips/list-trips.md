@@ -27,7 +27,7 @@ curl -i -X GET "$BASE_URL/trips?page=0&size=20" \
 
 ## Resposta de sucesso
 
-`200 OK`. Cada item tem os mesmos campos de [criar viagem](create-trip.md#resposta-de-sucesso), incluindo proprietário, origem, duração inclusiva e timestamps.
+`200 OK`. Cada item tem os mesmos campos de [criar viagem](create-trip.md#resposta-de-sucesso), incluindo proprietário, origem, duração inclusiva, destino (ou `null`) e timestamps.
 
 ```json
 {
@@ -40,6 +40,13 @@ curl -i -X GET "$BASE_URL/trips?page=0&size=20" \
       "startDate": "2027-01-10",
       "endDate": "2027-01-14",
       "durationDays": 5,
+      "destination": {
+        "id": "90000000-0000-0000-0000-000000000001",
+        "name": "Lisboa",
+        "municipality": "Lisboa",
+        "region": "Lisboa",
+        "countryCode": "PT"
+      },
       "createdAt": "2026-11-17T12:00:00Z",
       "updatedAt": "2026-11-17T12:00:00Z"
     }

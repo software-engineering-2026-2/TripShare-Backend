@@ -16,6 +16,7 @@ Exige ID token Firebase, perfil ativo, propriedade da viagem e `Content-Type: ap
 | `origin` | String | Até 120 caracteres. Vazio ou só espaços remove a origem (`null`). |
 | `startDate` | Data | Substitui a data inicial; combina com o término já existente. |
 | `endDate` | Data | Substitui a data final; combina com o início já existente. |
+| `destinationId` | UUID | Define ou troca o destino. `null` preserva o atual; não é possível removê-lo. Paradas, roteiro, carrinho e locais já gravados não mudam. |
 
 ## Regras de período
 
@@ -79,6 +80,13 @@ Exemplo de resposta `409`, quando um itinerário termina depois do novo período
   "startDate": "2027-01-10",
   "endDate": "2027-01-14",
   "durationDays": 5,
+  "destination": {
+    "id": "90000000-0000-0000-0000-000000000001",
+    "name": "Lisboa",
+    "municipality": "Lisboa",
+    "region": "Lisboa",
+    "countryCode": "PT"
+  },
   "createdAt": "2026-11-17T12:00:00Z",
   "updatedAt": "2026-11-17T12:10:00Z"
 }
@@ -88,8 +96,9 @@ Exemplo de resposta `409`, quando um itinerário termina depois do novo período
 
 | HTTP | Mensagem literal | Condição |
 | --- | --- | --- |
-| `400` | `Invalid request body` | Falha de JSON/DTO, nome em branco ou campo acima de 120 caracteres. |
+| `400` | `Invalid request body` | Falha de JSON/DTO, nome em branco, campo acima de 120 caracteres ou `destinationId` que não é UUID. |
 | `400` | `End date cannot be before start date` | Período resultante com término anterior ao início. |
+| `404` | `Destination not found` | `destinationId` inexistente. Verificado depois do período; nenhum campo é alterado. |
 | `409` | `Cannot change trip period: itineraries fall outside the new period` | Itinerários ficariam fora do novo período; resposta inclui `conflicts`. |
 | `409` | Conflito com dias planejados | A resposta inclui `dates` e preserva a viagem e o planejamento. |
 | `409` | `Adjust itineraries outside the new trip period first` | Violação conhecida de período detectada pelo banco, inclusive em corrida concorrente; sem `conflicts`. |
@@ -107,4 +116,5 @@ Atualiza somente `trips`, em uma transação. `Trip` usa `@Version` internamente
 - [TripApiTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripApiTest.java): métodos `patchTrip_*` para campos, origem, período, permissão e conflitos.
 - [TripServiceTest](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripServiceTest.java): conflito rejeitado antes de salvar e período inalterado sem consulta de conflitos.
 - [TripManagementPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/trip/TripManagementPostgresIT.java): `periodChangeThatLeavesItinerariesOutsideReturnsConflict`.
+- [DestinationPostgresIT](../../../trip.share/src/test/java/ufcg/software/engineering/trip/share/destination/DestinationPostgresIT.java): destino nas respostas, troca, destino inexistente e ordem dos erros.
 - [Migração V1](../../../trip.share/src/main/resources/db/migration/V1__create_schema.sql): trigger `validate_trip_period`.

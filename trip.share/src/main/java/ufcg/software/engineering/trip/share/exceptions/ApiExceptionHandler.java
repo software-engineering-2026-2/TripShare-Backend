@@ -35,6 +35,15 @@ public class ApiExceptionHandler {
         };
     }
 
+    @ExceptionHandler(DestinationException.class)
+    public ResponseEntity<ErrorResponse> destination(DestinationException exception) {
+        return switch (exception.reason()) {
+            case INVALID_SEARCH -> error(HttpStatus.BAD_REQUEST, "Invalid search parameters");
+            case INVALID_REQUEST -> error(HttpStatus.BAD_REQUEST, "Invalid request body");
+            case DESTINATION_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Destination not found");
+        };
+    }
+
     @ExceptionHandler(ExploreException.class)
     public ResponseEntity<ErrorResponse> explore(ExploreException exception) {
         return switch (exception.reason()) {
