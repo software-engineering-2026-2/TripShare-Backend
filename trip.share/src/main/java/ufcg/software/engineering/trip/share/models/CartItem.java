@@ -92,4 +92,16 @@ public class CartItem {
                 activity.getLatitude(), activity.getLongitude(), activity.getDurationMinutes(), activity.getTravelMinutes(),
                 activity.isEstimatePending(), activity.getTimeConstraint()));
     }
+
+    public void assignDay(ItineraryDay day) {
+        this.itineraryDay = day;
+    }
+
+    public void updateDuration(short durationMinutes) {
+        this.durationMinutes = durationMinutes;
+    }
+
+    public void updateTimeConstraint(TimeConstraint timeConstraint) {
+        this.timeConstraint = timeConstraint;
+    }
 }

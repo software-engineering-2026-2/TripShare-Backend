@@ -792,6 +792,57 @@ paths:
   /trips/{id}/cart-items:
     parameters:
       - $ref: '#/components/parameters/tripId'
+    get:
+      tags: [Viagens]
+      operationId: listTripCartItems
+      summary: Lista os itens não alocados da viagem (globais e por dia).
+      description: |
+        Exige perfil ativo e propriedade. Retorna o contador total de itens não alocados,
+        a lista global (sem dia atribuído) e as listas dos dias que possuem itens, em ordem
+        de inclusão. Dias sem itens não aparecem.
+      externalDocs:
+        description: Regras da listagem de itens não alocados.
+        url: api/trips/list-cart-items.md
+      responses:
+        '200':
+          description: Carrinho global, carrinhos por dia e contador total.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripCart'}
+              example:
+                unallocatedCount: 2
+                global:
+                  - id: 80000000-0000-0000-0000-000000000002
+                    dayId: null
+                    placeId: null
+                    name: Mirante do pôr do sol
+                    description: null
+                    latitude: null
+                    longitude: null
+                    durationMinutes: 60
+                    timeConstraint: WINDOW
+                    constraintStart: '17:00:00'
+                    constraintEnd: '19:00:00'
+                days:
+                  - dayId: 50000000-0000-0000-0000-000000000004
+                    date: '2030-01-13'
+                    items:
+                      - id: 80000000-0000-0000-0000-000000000001
+                        dayId: 50000000-0000-0000-0000-000000000004
+                        placeId: 30000000-0000-0000-0000-000000000001
+                        name: Vôlei de praia
+                        description: null
+                        latitude: null
+                        longitude: null
+                        durationMinutes: 60
+                        timeConstraint: FREE
+                        constraintStart: null
+                        constraintEnd: null
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/TripOrProfileNotFound'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
     post:
       tags: [Viagens]
       operationId: addTripCartItem
@@ -827,6 +878,8 @@ paths:
                   longitude: null
                   durationMinutes: 90
                   timeConstraint: FREE
+                  constraintStart: null
+                  constraintEnd: null
                 unallocatedCount: 1
         '400':
           description: Corpo, referência, horário ou duração inválidos, ou horário sem dia.
@@ -859,6 +912,131 @@ paths:
                   - {code: DUPLICATE_PLACE, dayId: null, positions: []}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/ExploreOrCartUnavailable'}
+  /trips/{id}/cart-items/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+      - $ref: '#/components/parameters/cartItemId'
+    patch:
+      tags: [Viagens]
+      operationId: updateTripCartItem
+      summary: Atualiza dia atribuído ou duração de um item do carrinho.
+      description: |
+        Exige perfil ativo e propriedade. Campos nulos ou ausentes preservam o valor atual.
+        Recusa duração fora de 1 a 1440 minutos ou maior que a janela de restrição do item.
+        Não altera a revisão do roteiro diário.
+      externalDocs:
+        description: Regras de edição de item do carrinho.
+        url: api/trips/update-cart-item.md
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateTripCartItem'}
+            example: {dayId: 50000000-0000-0000-0000-000000000004, durationMinutes: 90}
+      responses:
+        '200':
+          description: Item atualizado e contador total do carrinho.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripCartItemUpdated'}
+        '400':
+          description: Corpo, duração ou compatibilidade com janela de restrição inválidos.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem, item do carrinho ou dia não encontrado para a operação.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              examples:
+                item:
+                  value: {status: 404, message: Cart item not found}
+                dia:
+                  value: {status: 404, message: Day not found in this trip}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+    delete:
+      tags: [Viagens]
+      operationId: deleteTripCartItem
+      summary: Remove um item do carrinho da viagem.
+      description: |
+        Exige perfil ativo e propriedade. Remove apenas o item não alocado, sem alterar
+        o roteiro diário nem o catálogo de locais.
+      externalDocs:
+        description: Regras de remoção de item do carrinho.
+        url: api/trips/delete-cart-item.md
+      responses:
+        '204':
+          description: Item removido do carrinho.
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou item do carrinho não encontrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 404, message: Cart item not found}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+  /trips/{id}/cart-items/{itemId}/time-constraint:
+    parameters:
+      - $ref: '#/components/parameters/tripId'
+      - $ref: '#/components/parameters/cartItemId'
+    put:
+      tags: [Viagens]
+      operationId: updateTripCartItemTimeConstraint
+      summary: Define ou substitui a restrição de horário de um item do carrinho.
+      description: |
+        Exige perfil ativo e propriedade. Substitui a restrição por FREE, FIXED_START ou WINDOW.
+        Salva a restrição mesmo quando fora do funcionamento conhecido do local em place_opening_hours,
+        devolvendo OUTSIDE_OPENING_HOURS em warnings.
+      externalDocs:
+        description: Regras de restrição de horário do carrinho.
+        url: api/trips/update-cart-item-time-constraint.md
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateTripCartItemTimeConstraint'}
+            example: {type: WINDOW, start: '14:00', end: '17:00'}
+      responses:
+        '200':
+          description: Restrição atualizada e lista de avisos de funcionamento.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TripCartItemTimeConstraintUpdated'}
+              example:
+                cartItem:
+                  id: 80000000-0000-0000-0000-000000000002
+                  dayId: null
+                  placeId: 30000000-0000-0000-0000-000000000001
+                  name: Museu do bairro
+                  description: null
+                  latitude: null
+                  longitude: null
+                  durationMinutes: 60
+                  timeConstraint: WINDOW
+                  constraintStart: '14:00:00'
+                  constraintEnd: '17:00:00'
+                warnings: [OUTSIDE_OPENING_HOURS]
+        '400':
+          description: Combinação de tipo e horários inválida, precisão acima de microssegundos ou janela menor que a duração.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil, viagem ou item do carrinho não encontrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 404, message: Cart item not found}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
   /trips/{id}/places:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -1179,6 +1357,12 @@ components:
       bearerFormat: Firebase ID token
       description: ID token obtido no Firebase; UID precisa estar associado a perfil local ativo.
   parameters:
+    cartItemId:
+      name: itemId
+      in: path
+      required: true
+      description: UUID do item não alocado no carrinho da viagem.
+      schema: {type: string, format: uuid}
     dayId:
       name: dayId
       in: path
@@ -1850,19 +2034,74 @@ components:
       oneOf:
         - required: [cartItem]
         - required: [activity, revision]
+    TripCart:
+      type: object
+      required: [unallocatedCount, global, days]
+      properties:
+        unallocatedCount: {type: integer, format: int64, minimum: 0}
+        global:
+          type: array
+          items: {$ref: '#/components/schemas/TripCartItem'}
+        days:
+          type: array
+          items:
+            type: object
+            required: [dayId, date, items]
+            properties:
+              dayId: {type: string, format: uuid}
+              date: {type: string, format: date}
+              items:
+                type: array
+                items: {$ref: '#/components/schemas/TripCartItem'}
+    UpdateTripCartItem:
+      type: object
+      properties:
+        dayId: {type: string, format: uuid, nullable: true}
+        durationMinutes: {type: integer, minimum: 1, maximum: 1440, nullable: true}
+    TripCartItemUpdated:
+      type: object
+      required: [cartItem, unallocatedCount]
+      properties:
+        cartItem: {$ref: '#/components/schemas/TripCartItem'}
+        unallocatedCount: {type: integer, format: int64, minimum: 0}
+    UpdateTripCartItemTimeConstraint:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [FREE, FIXED_START, WINDOW]}
+        start:
+          type: string
+          nullable: true
+          description: Horário local em HH:mm ou HH:mm:ss, com até seis dígitos fracionários. Obrigatório em FIXED_START e WINDOW.
+          example: '14:00'
+        end:
+          type: string
+          nullable: true
+          description: Horário local em HH:mm ou HH:mm:ss, com até seis dígitos fracionários. Obrigatório em WINDOW e posterior a start.
+          example: '17:00'
+    TripCartItemTimeConstraintUpdated:
+      type: object
+      required: [cartItem, warnings]
+      properties:
+        cartItem: {$ref: '#/components/schemas/TripCartItem'}
+        warnings:
+          type: array
+          items: {type: string, enum: [OUTSIDE_OPENING_HOURS]}
     TripCartItem:
       type: object
-      required: [id, placeId, name, durationMinutes, timeConstraint]
+      required: [id, name, durationMinutes, timeConstraint]
       properties:
         id: {type: string, format: uuid}
         dayId: {type: string, format: uuid, nullable: true}
-        placeId: {type: string, format: uuid}
+        placeId: {type: string, format: uuid, nullable: true}
         name: {type: string}
         description: {type: string, nullable: true}
         latitude: {type: number, nullable: true}
         longitude: {type: number, nullable: true}
         durationMinutes: {type: integer, minimum: 1, maximum: 1440}
-        timeConstraint: {type: string, enum: [FREE]}
+        timeConstraint: {type: string, enum: [FREE, FIXED_START, WINDOW]}
+        constraintStart: {type: string, nullable: true, example: '17:00:00'}
+        constraintEnd: {type: string, nullable: true, example: '19:00:00'}
     TripCartItemConflict:
       type: object
       required: [status, message, revision, confirmation, warnings]

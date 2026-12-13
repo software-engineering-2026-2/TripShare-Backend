@@ -19,7 +19,11 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 | `GET` | `/trips/{id}/delete-preview` | Consultar paradas e totais do planejamento afetado. | RF-05 | [Consultar prévia de exclusão](trips/preview-trip-deletion.md) | `previewTripDeletion` |
 | `DELETE` | `/trips/{id}` | Excluir viagem e seu planejamento mediante confirmação. | RF-05 | [Excluir viagem](trips/delete-trip.md) | `deleteTrip` |
 | `GET` | `/trips/{id}/explore` | Pesquisar atrações do destino e indicar as já adicionadas. | RF-07 | [Consultar Feed Explorar](trips/explore-trip.md) | `getTripExplore` |
+| `GET` | `/trips/{id}/cart-items` | Listar itens não alocados (global e por dia) e o contador total. | RF-09 | [Listar itens do carrinho](trips/list-cart-items.md) | `listTripCartItems` |
 | `POST` | `/trips/{id}/cart-items` | Incluir atração no carrinho ou no roteiro. | RF-08 | [Incluir atração](trips/add-cart-item.md) | `addTripCartItem` |
+| `PATCH` | `/trips/{id}/cart-items/{itemId}` | Atribuir dia ou editar duração de um item do carrinho. | RF-09 | [Editar item do carrinho](trips/update-cart-item.md) | `updateTripCartItem` |
+| `DELETE` | `/trips/{id}/cart-items/{itemId}` | Remover item não alocado do carrinho. | RF-09 | [Remover item do carrinho](trips/delete-cart-item.md) | `deleteTripCartItem` |
+| `PUT` | `/trips/{id}/cart-items/{itemId}/time-constraint` | Definir ou substituir a restrição de horário de um item do carrinho. | RF-10 | [Definir restrição de horário](trips/update-cart-item-time-constraint.md) | `updateTripCartItemTimeConstraint` |
 | `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelas atividades. | RF-06 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
 | `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | RF-04 | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
 | `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | RF-04 | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
@@ -33,7 +37,7 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 
 Os itinerários representam as paradas da viagem. Cada dia pertence diretamente à viagem e tem seu próprio roteiro.
 
-**Ainda sem rota dedicada:** Detalhes de locais externos (RF-06), gestão de itens não alocados e restrições (RF-09, RF-10), geração inteligente (RF-11) e preferências (RF-16). Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
+**Ainda sem rota dedicada:** Detalhes de locais externos (RF-06), geração inteligente (RF-11), mapa (RF-15) e preferências (RF-16). Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
 
 ## Como consultar
 

@@ -43,7 +43,9 @@ Para a requisição do exemplo, uma resposta possível é:
     "latitude": null,
     "longitude": null,
     "durationMinutes": 90,
-    "timeConstraint": "FREE"
+    "timeConstraint": "FREE",
+    "constraintStart": null,
+    "constraintEnd": null
   },
   "unallocatedCount": 1
 }
