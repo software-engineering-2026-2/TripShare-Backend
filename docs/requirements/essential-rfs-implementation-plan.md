@@ -1,9 +1,9 @@
-# Plano de implementação — RF-01, RF-02, RF-04 e RF-06
+# Plano de implementação — RF-01, RF-02, RF-04 e RF-08
 
 **Estado:** proposta, aguardando as decisões da seção 2. Nada deste plano foi implementado.
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `5fff7fa`.
 
-Este plano trata dos quatro RFs essenciais que hoje estão parciais no backend. RF-01, RF-04 e RF-06 exigem código; o RF-02 exige só uma decisão e o ajuste da documentação (seção 3). Os textos oficiais estão na [especificação](../especificacao-do-projeto.md#8-requisitos-funcionais).
+Este plano trata dos quatro RFs essenciais que hoje estão parciais no backend. RF-01, RF-04 e RF-08 exigem código; o RF-02 exige só uma decisão e o ajuste da documentação (seção 3). Os textos oficiais estão na [especificação](../especificacao-do-projeto.md#8-requisitos-funcionais).
 
 ## 1. Resumo
 
@@ -11,11 +11,11 @@ Este plano trata dos quatro RFs essenciais que hoje estão parciais no backend. 
 | --- | --- | --- | --- |
 | PR 1 | RF-01 | `POST /auth/register` passa a exigir o aceite dos termos. | D2 |
 | PR 2 | RF-04 | Novas rotas para buscar e escolher o destino; a viagem passa a ter destino. | D3, D4 |
-| PR 3 | RF-06 | Novas rotas de detalhe de um local. | D5, D6 |
+| PR 3 | RF-08 | Novas rotas de detalhe de um local. | D5, D6 |
 
 - Os três PRs são independentes e podem ser feitos em paralelo.
 - **Nenhuma migration é necessária.** A V2 já criou `terms_acceptances`, `trips.destination_place_id`, as colunas de detalhe de `places` e `place_opening_hours`.
-- O PR 2 também destrava o Feed Explorar (RF-07). Hoje nenhuma rota permite cadastrar uma cidade, então o feed só encontra destino em dados de seed.
+- O PR 2 também destrava o Feed Explorar (RF-09). Hoje nenhuma rota permite cadastrar uma cidade, então o feed só encontra destino em dados de seed.
 
 ## 2. Decisões necessárias
 
@@ -30,7 +30,7 @@ As recomendações são propostas, não regras aprovadas. O restante do plano su
 | D5 | Contratar os campos Premium do Foursquare? (Q-08) | Não agora. Manter a decisão já adotada no Feed Explorar. | Ver a limitação abaixo. |
 | D6 | Estimar a duração da visita por tipo de local? | Não agora: devolver `null` quando o catálogo não tiver o valor. | A equipe precisa aprovar uma duração padrão por `PlaceType`, marcada como estimada. |
 
-**Limitação causada por D5.** Descrição, horários, fotos e preço são [campos Premium](https://docs.foursquare.com/fsq-developers-places/reference/response-fields). Sem eles, a rota de detalhe terá esses campos no contrato, mas `description`, `photoUrl` e `priceLevel` virão `null` para os locais do Foursquare, e os horários serão os estimados por tipo. O RF-06 permite isso ("quando disponíveis"), mas a tela mostrará "Não informado" com frequência.
+**Limitação causada por D5.** Descrição, horários, fotos e preço são [campos Premium](https://docs.foursquare.com/fsq-developers-places/reference/response-fields). Sem eles, a rota de detalhe terá esses campos no contrato, mas `description`, `photoUrl` e `priceLevel` virão `null` para os locais do Foursquare, e os horários serão os estimados por tipo. O RF-08 permite isso ("quando disponíveis"), mas a tela mostrará "Não informado" com frequência.
 
 **Licença do D3.** A API gratuita da Open-Meteo é restrita a [uso não comercial](https://open-meteo.com/en/terms), com menos de 10.000 chamadas por dia e atribuição CC BY 4.0. Serve ao projeto acadêmico, mas precisa ser revista se o produto virar comercial.
 
@@ -147,7 +147,7 @@ O passo 3 separado evita chamar um serviço externo dentro da transação da via
 
 A consulta por ID (`/v1/get?id=`) respondeu corretamente em teste manual, mas não foi localizada na documentação pública da Open-Meteo. Confirmar antes de implementar. Alternativa: receber também o texto da busca em `POST /destinations`, refazê-la e localizar o ID no resultado.
 
-## 5. PR 3 — RF-06: detalhes de locais
+## 5. PR 3 — RF-08: detalhes de locais
 
 ### Contrato
 
@@ -228,7 +228,7 @@ Campos desconhecidos vêm `null`, e o frontend exibe "Não informado". `source` 
 ## 8. Fora deste plano
 
 - Sessão por cookie e rota de logout no backend (seção 3).
-- Gestão do carrinho, restrições, roteiro inteligente, mapa e preferências (RF-09, RF-10, RF-11, RF-15 e RF-16).
+- Gestão do carrinho, restrições, roteiro inteligente e mapa (RF-11, RF-12, RF-13 e RF-17).
 - Telas, mapa e textos dos termos, que são do frontend e da equipe.
 - Novo aceite para contas existentes ou em mudança de versão.
 - Remover o destino de uma viagem: o contrato só permite trocá-lo, como ocorre com o local das paradas.

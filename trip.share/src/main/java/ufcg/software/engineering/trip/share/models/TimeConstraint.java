@@ -9,7 +9,7 @@ import java.util.Objects;
 import org.hibernate.annotations.ColumnDefault;
 
 /**
- * Time restriction of a cart item or activity (RF-10). The database also checks that a window
+ * Time restriction of a cart item or activity (RF-12). The database also checks that a window
  * is at least as long as the item duration, which this value does not know.
  */
 @Embeddable

@@ -32,7 +32,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import ufcg.software.engineering.trip.share.service.AuthenticatedUser;
 import ufcg.software.engineering.trip.share.service.FirebaseTokenService;
 
-/** Integration tests for RF-09 (unallocated cart management) and RF-10 (time constraints) against PostgreSQL. */
+/** Integration tests for RF-11 (unallocated cart management) and RF-12 (time constraints) against PostgreSQL. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")

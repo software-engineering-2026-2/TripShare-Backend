@@ -8,7 +8,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** Reference list of traveler interests (RF-16), inserted by migration V2. */
+/** Reference list of traveler interests, inserted by migration V2. */
 @Entity
 @Table(name = "interests")
 @Getter

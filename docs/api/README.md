@@ -2,7 +2,7 @@
 
 Este diretório documenta as vinte e quatro operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), destinos (`DestinationController`), viagens (`TripController`), paradas (`ItineraryController`), roteiros diários, Feed Explorar e inclusão no carrinho. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql`, `V4__separate_destinations_from_places.sql` e `V5__add_countries_and_manual_destinations.sql`), nas quais a viagem tem período obrigatório, paradas e um roteiro por data.
 
-Para entender **para que serve** cada rota no produto, consulte o RF correspondente na [especificação](../especificacao-do-projeto.md). A coluna RF abaixo usa os identificadores oficiais `RF-01`–`RF-16`.
+Para entender **para que serve** cada rota no produto, consulte o RF correspondente na [especificação](../especificacao-do-projeto.md). A coluna RF abaixo usa os identificadores oficiais do Plano B (`RF-01`–`RF-05`, `RF-08`–`RF-17`).
 
 | Método | Caminho | Finalidade | RF | Documentação | `operationId` |
 | --- | --- | --- | --- | --- | --- |
@@ -18,26 +18,26 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 | `PATCH` | `/trips/{id}` | Editar viagem; bloqueia períodos que deixariam paradas ou dias planejados de fora. | RF-05 | [Editar viagem](trips/update-trip.md) | `updateTrip` |
 | `GET` | `/trips/{id}/delete-preview` | Consultar paradas e totais do planejamento afetado. | RF-05 | [Consultar prévia de exclusão](trips/preview-trip-deletion.md) | `previewTripDeletion` |
 | `DELETE` | `/trips/{id}` | Excluir viagem e seu planejamento mediante confirmação. | RF-05 | [Excluir viagem](trips/delete-trip.md) | `deleteTrip` |
-| `GET` | `/trips/{id}/explore` | Pesquisar atrações do destino e indicar as já adicionadas. | RF-07 | [Consultar Feed Explorar](trips/explore-trip.md) | `getTripExplore` |
-| `GET` | `/trips/{id}/cart-items` | Listar itens não alocados (global e por dia) e o contador total. | RF-09 | [Listar itens do carrinho](trips/list-cart-items.md) | `listTripCartItems` |
-| `POST` | `/trips/{id}/cart-items` | Incluir atração no carrinho ou no roteiro. | RF-08 | [Incluir atração](trips/add-cart-item.md) | `addTripCartItem` |
-| `PATCH` | `/trips/{id}/cart-items/{itemId}` | Atribuir dia ou editar duração de um item do carrinho. | RF-09 | [Editar item do carrinho](trips/update-cart-item.md) | `updateTripCartItem` |
-| `DELETE` | `/trips/{id}/cart-items/{itemId}` | Remover item não alocado do carrinho. | RF-09 | [Remover item do carrinho](trips/delete-cart-item.md) | `deleteTripCartItem` |
-| `PUT` | `/trips/{id}/cart-items/{itemId}/time-constraint` | Definir ou substituir a restrição de horário de um item do carrinho. | RF-10 | [Definir restrição de horário](trips/update-cart-item-time-constraint.md) | `updateTripCartItemTimeConstraint` |
-| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelas atividades. | RF-06 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
+| `GET` | `/trips/{id}/explore` | Pesquisar atrações do destino e indicar as já adicionadas. | RF-09 | [Consultar Feed Explorar](trips/explore-trip.md) | `getTripExplore` |
+| `GET` | `/trips/{id}/cart-items` | Listar itens não alocados (global e por dia) e o contador total. | RF-11 | [Listar itens do carrinho](trips/list-cart-items.md) | `listTripCartItems` |
+| `POST` | `/trips/{id}/cart-items` | Incluir atração no carrinho ou no roteiro. | RF-10 | [Incluir atração](trips/add-cart-item.md) | `addTripCartItem` |
+| `PATCH` | `/trips/{id}/cart-items/{itemId}` | Atribuir dia ou editar duração de um item do carrinho. | RF-11 | [Editar item do carrinho](trips/update-cart-item.md) | `updateTripCartItem` |
+| `DELETE` | `/trips/{id}/cart-items/{itemId}` | Remover item não alocado do carrinho. | RF-11 | [Remover item do carrinho](trips/delete-cart-item.md) | `deleteTripCartItem` |
+| `PUT` | `/trips/{id}/cart-items/{itemId}/time-constraint` | Definir ou substituir a restrição de horário de um item do carrinho. | RF-12 | [Definir restrição de horário](trips/update-cart-item-time-constraint.md) | `updateTripCartItemTimeConstraint` |
+| `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelas atividades. | RF-08 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
 | `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | RF-04 | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
 | `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | RF-04 | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
 | `GET` | `/trips/{id}/itineraries/{itineraryId}` | Consultar uma parada vinculada à viagem. | RF-04 | [Consultar itinerário](itineraries/get-itinerary.md) | `getItinerary` |
 | `PATCH` | `/trips/{id}/itineraries/{itineraryId}` | Editar parada preservando o roteiro diário. | RF-05 | [Editar itinerário](itineraries/update-itinerary.md) | `updateItinerary` |
 | `DELETE` | `/trips/{id}/itineraries/{itineraryId}` | Excluir parada com `confirm=true`. | RF-05 | [Excluir itinerário](itineraries/delete-itinerary.md) | `deleteItinerary` |
-| `GET` | `/trips/{id}/days` | Listar os dias da viagem e a revisão atual. | RF-12 | [Listar dias](days/list-days.md) | `listTripDays` |
-| `GET` | `/trips/{id}/days/{dayId}` | Consultar o roteiro de um dia. | RF-12, RF-13 | [Consultar roteiro](days/get-day.md) | `getTripDay` |
-| `PUT` | `/trips/{id}/days` | Salvar alterações no roteiro manual. | RF-12, RF-13 | [Salvar roteiro](days/save-days.md) | `saveTripDays` |
-| `DELETE` | `/trips/{id}/days/{dayId}/activities` | Limpar as atividades de um dia com confirmação. | RF-13 | [Limpar dia](days/clear-day.md) | `clearTripDay` |
+| `GET` | `/trips/{id}/days` | Listar os dias da viagem e a revisão atual. | RF-14 | [Listar dias](days/list-days.md) | `listTripDays` |
+| `GET` | `/trips/{id}/days/{dayId}` | Consultar o roteiro de um dia. | RF-14, RF-15 | [Consultar roteiro](days/get-day.md) | `getTripDay` |
+| `PUT` | `/trips/{id}/days` | Salvar alterações no roteiro manual. | RF-14, RF-15 | [Salvar roteiro](days/save-days.md) | `saveTripDays` |
+| `DELETE` | `/trips/{id}/days/{dayId}/activities` | Limpar as atividades de um dia com confirmação. | RF-15 | [Limpar dia](days/clear-day.md) | `clearTripDay` |
 
 Os itinerários representam as paradas da viagem. Cada dia pertence diretamente à viagem e tem seu próprio roteiro.
 
-**Ainda sem rota dedicada:** Detalhes de locais externos (RF-06), geração inteligente (RF-11), mapa (RF-15) e preferências (RF-16). Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
+**Ainda sem rota dedicada:** Detalhes de locais externos (RF-08), geração inteligente (RF-13) e mapa (RF-17). Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
 
 ## Como consultar
 

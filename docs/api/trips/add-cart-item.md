@@ -1,6 +1,6 @@
 # Incluir uma atração na viagem
 
-`POST /trips/{id}/cart-items` · `operationId: addTripCartItem` · RF-08
+`POST /trips/{id}/cart-items` · `operationId: addTripCartItem` · RF-10
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem. Envie `Content-Type: application/json`.
 

@@ -1,6 +1,6 @@
 # Limpar as atividades de um dia
 
-`DELETE /trips/{id}/days/{dayId}/activities?confirm=true&revision=0` · `operationId: clearTripDay` · RF-13
+`DELETE /trips/{id}/days/{dayId}/activities?confirm=true&revision=0` · `operationId: clearTripDay` · RF-15
 
 Exige ID token Firebase, perfil ativo e propriedade da viagem. `id` e `dayId` são UUIDs. Envie `confirm=true` e a revisão atual obtida na consulta. O sucesso retorna `204` sem corpo. A operação remove as atividades do dia em uma transação e preserva o dia, seus horários e os itens do carrinho.
 

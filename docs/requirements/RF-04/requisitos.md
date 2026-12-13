@@ -7,7 +7,7 @@
 
 ## Objetivo
 
-Permitir que o usuário busque, diferencie e escolha o destino da viagem. Também destrava o Feed Explorar (RF-07): hoje nenhuma rota permite cadastrar uma cidade, então o feed só encontra destino em dados de seed.
+Permitir que o usuário busque, diferencie e escolha o destino da viagem. Também destrava o Feed Explorar (RF-09): hoje nenhuma rota permite cadastrar uma cidade, então o feed só encontra destino em dados de seed.
 
 Este plano não depende dos outros RFs e pode ser implementado em paralelo.
 
@@ -184,4 +184,4 @@ Regras do cache:
 ## Fora deste plano
 
 - Remover o destino de uma viagem: o contrato só permite trocá-lo, como ocorre com o destino das paradas.
-- Preferências de viagem (RF-16).
+- Preferências de viagem (fora do escopo do Plano B).

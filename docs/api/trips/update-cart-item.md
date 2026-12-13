@@ -1,6 +1,6 @@
 # Editar item não alocado da viagem
 
-`PATCH /trips/{id}/cart-items/{itemId}` · `operationId: updateTripCartItem` · RF-09
+`PATCH /trips/{id}/cart-items/{itemId}` · `operationId: updateTripCartItem` · RF-11
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem. Envie `Content-Type: application/json`.
 

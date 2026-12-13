@@ -1,6 +1,6 @@
 # Definir restrição de horário de um item do carrinho
 
-`PUT /trips/{id}/cart-items/{itemId}/time-constraint` · `operationId: updateTripCartItemTimeConstraint` · RF-10
+`PUT /trips/{id}/cart-items/{itemId}/time-constraint` · `operationId: updateTripCartItemTimeConstraint` · RF-12
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem. Envie `Content-Type: application/json`.
 

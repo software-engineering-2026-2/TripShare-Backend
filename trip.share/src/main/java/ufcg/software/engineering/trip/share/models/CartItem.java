@@ -13,7 +13,7 @@ import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import org.hibernate.annotations.UpdateTimestamp;
 
-/** Unallocated trip item (RF-08, RF-09). Without a day it belongs to the global cart. */
+/** Unallocated trip item (RF-10, RF-11). Without a day it belongs to the global cart. */
 @Entity
 @Table(name = "cart_items")
 @Getter

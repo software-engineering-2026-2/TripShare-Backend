@@ -1,15 +1,15 @@
-# Plano de implementação — RF-11: roteiro inteligente
+# Plano de implementação — RF-11: itens não alocados
 
 **Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`.
 
-[Requisito oficial](../../especificacao-do-projeto.md#rf-11--gerar-roteiro-inteligente-viagem-ou-dia)
+[Requisito oficial](../../especificacao-do-projeto.md#rf-11--gerenciar-itens-não-alocados)
 
 ## Objetivo
 
-Montar automaticamente o roteiro de um dia ou de toda a viagem a partir do carrinho, ordenando por proximidade e respeitando restrições e horários. Hoje não há algoritmo nem cálculo de deslocamento.
+Permitir que o usuário veja e organize as atrações que escolheu, mas ainda não colocou no roteiro. Hoje `POST /trips/{id}/cart-items` inclui um item, mas nenhuma rota o lista, edita ou remove.
 
-Nenhuma migration é necessária. O banco já guarda a saída e o retorno de cada dia, o deslocamento (`activities.travel_minutes`) e a pendência de estimativa (`activities.estimate_pending`). Este plano deve vir depois do RF-09 e do RF-10: sem eles, o usuário não organiza os itens nem define restrições.
+Nenhuma migration é necessária. A tabela `cart_items` já existe. Este plano não depende de outros RFs e deve vir antes do RF-12, do RF-13 e do RF-16, que precisam da listagem.
 
 ## Decisões necessárias
 
@@ -17,85 +17,77 @@ A recomendação é uma proposta, não uma regra aprovada. O restante do plano s
 
 | ID | Decisão | Recomendação | Se for diferente |
 | --- | --- | --- | --- |
-| D11-1 | Como estimar os deslocamentos? (Q-09) | Distância em linha reta entre as coordenadas, com velocidade média configurável e resultado marcado como estimativa. Não exige serviço externo, chave nem custo. | Um serviço de rotas é mais preciso, mas traz custo, limite de uso e falhas externas a tratar. |
-| D11-2 | O que acontece com as atividades que já estão no dia? | Entram na nova geração junto com os itens do carrinho. Nada é apagado. | Devolvê-las ao carrinho ou mantê-las fixas muda o algoritmo e a confirmação. |
-| D11-3 | E se uma atividade só couber depois da meia-noite? | Ela fica no carrinho do dia, com alerta. O banco não guarda um início no dia seguinte. | Não há alternativa sem mudar o modelo de dados. |
-| D11-4 | E se duas restrições forem incompatíveis, como dois inícios fixos no mesmo horário? | A segunda atividade é colocada no próximo horário livre, com alerta de restrição violada. O RF pede para não sobrepor nem excluir. | Sobrepor respeita os dois horários, mas contraria o RF. |
+| D09-1 | Um item com dia pode voltar ao carrinho global? | Não nesta entrega. O RF só prevê atribuir um item global a um dia. No PATCH, `null` preserva o valor, como no resto da API. | É preciso uma forma explícita de retirar o dia, por exemplo `clearDay: true`. |
+| D09-2 | A lista é paginada? | Não. O carrinho de uma viagem é pequeno, e a tela precisa das duas listas completas. | Paginar exige separar a lista global da lista de cada dia. |
 
 ## Contrato
 
-| Rota | Uso |
-| --- | --- |
-| `POST /trips/{id}/days/{dayId}/generate` | Gera um dia com os itens do carrinho desse dia. |
-| `POST /trips/{id}/generate` | Distribui os itens globais entre os dias e gera os dias que tiverem itens no carrinho. |
-
-```json
-{"revision": 3, "departureTime": "08:00", "returnTime": "20:00", "confirmReplacement": false}
-```
-
-`departureTime` e `returnTime` são opcionais e valem somente para a geração de um dia; sem eles, vale a janela salva. A distribuição usa a janela de cada dia.
-
-O sucesso retorna `200` com a nova `revision`, os dias no formato de [consultar um dia](../../api/days/get-day.md), os totais e os alertas:
+**`GET /trips/{id}/cart-items`** — devolve as duas listas e o contador. Os dias sem itens não aparecem. Os itens vêm em ordem de inclusão.
 
 ```json
 {
-  "revision": 4,
-  "days": [],
-  "totals": [{"dayId": "50000000-0000-0000-0000-000000000001", "visitMinutes": 240, "travelMinutes": 35, "pendingEstimates": 1}],
-  "alerts": [{"code": "ESTIMATE_PENDING", "dayId": "50000000-0000-0000-0000-000000000001", "itemName": "Feira local"}]
+  "unallocatedCount": 2,
+  "global": [
+    {
+      "id": "80000000-0000-0000-0000-000000000002",
+      "dayId": null,
+      "placeId": null,
+      "name": "Mirante do pôr do sol",
+      "description": null,
+      "latitude": null,
+      "longitude": null,
+      "durationMinutes": 60,
+      "timeConstraint": "WINDOW",
+      "constraintStart": "17:00:00",
+      "constraintEnd": "19:00:00"
+    }
+  ],
+  "days": [
+    {
+      "dayId": "50000000-0000-0000-0000-000000000004",
+      "date": "2030-01-13",
+      "items": [{"id": "80000000-0000-0000-0000-000000000001", "name": "Vôlei de praia", "durationMinutes": 60}]
+    }
+  ]
 }
 ```
 
-| Alerta | Significado |
-| --- | --- |
-| `OUTSIDE_DAY_WINDOW` | A atividade termina depois do retorno. |
-| `CONSTRAINT_VIOLATED` | Não foi possível respeitar a restrição. |
-| `ESTIMATE_PENDING` | Faltam coordenadas para estimar o deslocamento. |
-| `NOT_SCHEDULED` | A atividade não coube no dia e ficou no carrinho. |
+O item do dia está resumido no exemplo; os campos são os mesmos da lista global. Carrinho vazio retorna `200` com listas vazias e contador zero.
+
+**`PATCH /trips/{id}/cart-items/{itemId}`** — aceita `dayId` e `durationMinutes`, ambos opcionais. Retorna `200` com o item e `unallocatedCount`.
+
+**`DELETE /trips/{id}/cart-items/{itemId}`** — retorna `204`. O RF não pede confirmação.
 
 | Situação | Resposta |
 | --- | --- |
-| Nenhum item para gerar, ou saída igual ou posterior ao retorno | `400` |
+| Duração fora de 1 a 1440 minutos | `400`; o valor anterior é mantido |
+| Duração maior que a janela de restrição do item | `400`; o valor anterior é mantido |
 | Viagem de outro usuário | `403` |
-| Viagem ou dia inexistente | `404` |
-| `revision` desatualizada | `409`, como no salvamento manual |
-| Há atividades nos dias afetados e `confirmReplacement` não é `true` | `409` com as datas afetadas; nada muda |
-
-## Regras da geração
-
-1. **Distribuição** (só na viagem toda): agrupar os itens globais por proximidade e atribuir cada grupo ao dia com menos itens. Empate: a data mais próxima do início. Itens que já têm dia não mudam.
-2. **Ordem no dia:** posicionar primeiro os inícios fixos; preencher os intervalos com o item mais próximo do anterior que caiba e respeite sua janela.
-3. **Horários:** começar na saída e somar a duração de cada visita e o deslocamento até a próxima. Nunca sobrepor.
-4. **Sem coordenadas:** colocar por último, sem deslocamento (`travelMinutes` nulo) e com estimativa pendente.
-5. **Resultado repetível:** a mesma entrada gera sempre o mesmo roteiro.
+| Item ou dia inexistente, ou de outra viagem | `404` |
 
 ## Tarefas
 
-1. Criar o algoritmo em uma classe sem dependência de banco ou HTTP, para testá-lo isoladamente.
-2. Criar o cálculo de deslocamento, com a velocidade média em uma propriedade `app.planning.*` validada na inicialização.
-3. Criar o serviço de geração, que carrega os itens, chama o algoritmo e grava tudo em uma transação com `ownedTripForUpdate`. Uma falha preserva o roteiro anterior.
-4. Avançar a `revision` e remover do carrinho somente os itens agendados.
-5. Ajustar `DailyItineraryService`: hoje ele recusa com `400` qualquer atividade que viole sua restrição. Um dia gerado com `CONSTRAINT_VIOLATED` não poderia mais ser salvo pelo usuário. Transformar esse caso em aviso com confirmação.
-6. Criar o controller e os DTOs de entrada, resposta e conflito.
+1. Criar a consulta em `CartItemRepository`, carregando o dia e o local junto com os itens, para não fazer uma consulta por item.
+2. Criar o DTO de listagem e acrescentar `constraintStart` e `constraintEnd` a `CartEntry`. É uma adição compatível na resposta de `POST /cart-items`.
+3. Corrigir `CartEntry.from`, que falha quando o item não tem local. Isso acontece com uma atividade manual devolvida ao carrinho.
+4. Criar em `CartItem` os métodos para mudar o dia e a duração.
+5. Adicionar listagem, edição e remoção a `TripCartService` e `TripCartController`. As escritas usam `ownedTripForUpdate`, como a inclusão, para não concorrer com o salvamento do roteiro.
+6. Validar a duração contra a janela antes de gravar. Hoje só o banco recusa, e a resposta seria `500`.
 
 ## Critérios de aceite
 
-- [ ] Um dia com itens livres é gerado em ordem de proximidade, sem sobreposição e a partir da saída.
-- [ ] Inícios fixos e janelas viáveis são respeitados.
-- [ ] Restrições incompatíveis e falta de tempo geram alertas, sem excluir itens.
-- [ ] Todo item de entrada termina no roteiro ou no carrinho, sem perda nem duplicação.
-- [ ] Item sem coordenadas é agendado com estimativa pendente.
-- [ ] Roteiro existente só é substituído com confirmação.
-- [ ] `revision` desatualizada ou falha no meio da gravação preserva o roteiro anterior (teste com PostgreSQL).
-- [ ] A mesma entrada gera o mesmo resultado.
-- [ ] Um dia gerado com restrição violada ainda pode ser editado e salvo.
+- [ ] Itens sem dia aparecem na lista global, e itens com dia, na lista do dia correspondente.
+- [ ] O contador é igual à soma das duas listas e ao `unallocatedCount` de `POST /cart-items`.
+- [ ] Atribuir um dia move o item da lista global para a do dia, sem alterar o contador.
+- [ ] Duração inválida ou maior que a janela retorna `400` e mantém o valor anterior.
+- [ ] Remover um item diminui o contador e não altera o roteiro.
+- [ ] Uma atividade manual devolvida ao carrinho aparece na lista, com `placeId` nulo.
+- [ ] Usuário sem acesso à viagem recebe `403` nas três rotas.
 
 ## Atenção
 
-- **É o maior dos RFs pendentes.** Vale entregar em duas etapas: primeiro o roteiro de um dia, depois a distribuição da viagem.
-- O RF pede que o roteiro seja salvo como "rascunho privado". Não existe estado de rascunho no modelo: toda viagem já é privada, e o roteiro gerado pode ser editado.
-- O limite de tempo da geração depende do `RNF/PER-03`, cujo texto não está no repositório (Q-11). Confirmar com a equipe.
-- A estimativa em linha reta ignora ruas, trânsito e meio de transporte. A tela não deve apresentar o dia como validado.
+- Mudar o carrinho não altera a `revision` do roteiro, como já ocorre na inclusão.
+- `DailyItineraryService` só agenda um item no dia ao qual ele está atribuído. Para agendá-lo em outro dia, o usuário precisa antes mudar o dia por este PATCH.
 
 ## Conclusão
 
@@ -107,11 +99,10 @@ O sucesso retorna `200` com a nova `revision`, os dias no formato de [consultar 
    ./mvnw -Pdatabase-it verify
    ```
 
-2. `docs/openapi.yaml`, as páginas novas das duas operações, [`save-days.md`](../../api/days/save-days.md) e o índice [`docs/api/README.md`](../../api/README.md) atualizados. São duas operações a mais no índice.
-3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-11, quadro-resumo e matriz de rastreabilidade e a parte de deslocamentos da questão Q-09 resolvida.
+2. `docs/openapi.yaml`, as páginas novas das três operações em `docs/api/trips/`, [`add-cart-item.md`](../../api/trips/add-cart-item.md) e o índice [`docs/api/README.md`](../../api/README.md) atualizados. São três operações a mais no índice.
+3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-11, quadro-resumo e matriz de rastreabilidade.
 
 ## Fora deste plano
 
-- Desenhar rotas no mapa (RF-15).
-- Sugerir locais que o usuário não escolheu.
-- Escolher o meio de transporte.
+- Definir a restrição de horário do item (RF-12). A listagem apenas a exibe.
+- Agendar um item no roteiro, que já é feito por `PUT /trips/{id}/days`.

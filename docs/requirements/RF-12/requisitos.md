@@ -1,15 +1,15 @@
-# Plano de implementação — RF-10: restrições de horário
+# Plano de implementação — RF-12: restrições de horário
 
 **Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`.
 
-[Requisito oficial](../../especificacao-do-projeto.md#rf-10--definir-restrições-de-horário)
+[Requisito oficial](../../especificacao-do-projeto.md#rf-12--definir-restrições-de-horário)
 
 ## Objetivo
 
 Permitir que o usuário registre, em um item do carrinho, um horário fixo ou uma janela de visita. Hoje todo item novo entra como livre (`FREE`), e nenhuma rota muda isso.
 
-Nenhuma migration é necessária. As colunas `time_constraint`, `constraint_start` e `constraint_end` já existem em `cart_items` e `activities`. Este plano deve vir depois do RF-09, que lista os itens e suas restrições.
+Nenhuma migration é necessária. As colunas `time_constraint`, `constraint_start` e `constraint_end` já existem em `cart_items` e `activities`. Este plano deve vir depois do RF-11, que lista os itens e suas restrições.
 
 ## Decisões necessárias
 
@@ -47,7 +47,7 @@ A recomendação é uma proposta, não uma regra aprovada. O restante do plano s
 }
 ```
 
-O item está resumido no exemplo; os campos são os mesmos da listagem do RF-09. O aviso não impede a gravação: o RF manda avisar e permitir manter.
+O item está resumido no exemplo; os campos são os mesmos da listagem do RF-11. O aviso não impede a gravação: o RF manda avisar e permitir manter.
 
 | Situação | Resposta |
 | --- | --- |
@@ -68,12 +68,12 @@ O item está resumido no exemplo; os campos são os mesmos da listagem do RF-09.
 2. Validar a janela contra a duração no serviço. Hoje só o banco recusa.
 3. Recusar horários com precisão maior que microssegundos, com `ItineraryTiming.hasMicrosecondPrecision`, como nas demais rotas.
 4. Criar em `CartItem` o método para trocar a restrição.
-5. Criar um repositório para `PlaceOpeningHours`, se o RF-06 ainda não o tiver criado, e a verificação do funcionamento. Considerar locais que fecham depois da meia-noite (`closes_at` menor que `opens_at`).
+5. Criar um repositório para `PlaceOpeningHours`, se o RF-08 ainda não o tiver criado, e a verificação do funcionamento. Considerar locais que fecham depois da meia-noite (`closes_at` menor que `opens_at`).
 6. Adicionar a operação a `TripCartService` e `TripCartController`, usando `ownedTripForUpdate`.
 
 ## Critérios de aceite
 
-- [ ] Os três tipos são gravados e aparecem na listagem do RF-09.
+- [ ] Os três tipos são gravados e aparecem na listagem do RF-11.
 - [ ] Voltar para `FREE` limpa os dois horários.
 - [ ] Cada combinação inválida da tabela de tipos retorna `400` e mantém a restrição anterior.
 - [ ] Janela igual à duração é aceita, e um minuto menor é recusada.
@@ -97,9 +97,9 @@ O item está resumido no exemplo; os campos são os mesmos da listagem do RF-09.
    ```
 
 2. `docs/openapi.yaml`, a página nova da operação em `docs/api/trips/` e o índice [`docs/api/README.md`](../../api/README.md) atualizados. É uma operação a mais no índice.
-3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-10, quadro-resumo e matriz de rastreabilidade.
+3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-12, quadro-resumo e matriz de rastreabilidade.
 
 ## Fora deste plano
 
-- Encaixar os itens no roteiro respeitando as restrições (RF-11).
+- Encaixar os itens no roteiro respeitando as restrições (RF-13).
 - Buscar horários de funcionamento em fontes externas.

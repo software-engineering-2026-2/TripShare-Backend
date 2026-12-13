@@ -1,9 +1,9 @@
-# Plano de implementação — RF-06: detalhes de locais
+# Plano de implementação — RF-08: detalhes de locais
 
 **Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `5fff7fa`.
 
-[Requisito oficial](../../especificacao-do-projeto.md#rf-06--consultar-detalhes-de-locais-e-atividades) · [Visão geral dos planos](../essential-rfs-implementation-plan.md)
+[Requisito oficial](../../especificacao-do-projeto.md#rf-08--consultar-detalhes-de-locais-e-atividades) · [Visão geral dos planos](../essential-rfs-implementation-plan.md)
 
 ## Objetivo
 
@@ -20,7 +20,7 @@ A recomendação é uma proposta, não uma regra aprovada. O restante do plano s
 | D5 | Contratar os campos Premium do Foursquare? (Q-08) | Não agora. Manter a decisão já adotada no Feed Explorar. | Ver a limitação abaixo. |
 | D6 | Estimar a duração da visita por tipo de local? | Não agora: devolver `null` quando o catálogo não tiver o valor. | A equipe precisa aprovar uma duração padrão por `PlaceType`, marcada como estimada. |
 
-**Limitação causada por D5.** Descrição, horários, fotos e preço são [campos Premium](https://docs.foursquare.com/fsq-developers-places/reference/response-fields). Sem eles, a rota de detalhe terá esses campos no contrato, mas `description`, `photoUrl` e `priceLevel` virão `null` para os locais do Foursquare, e os horários serão os estimados por tipo. O RF-06 permite isso ("quando disponíveis"), mas a tela mostrará "Não informado" com frequência.
+**Limitação causada por D5.** Descrição, horários, fotos e preço são [campos Premium](https://docs.foursquare.com/fsq-developers-places/reference/response-fields). Sem eles, a rota de detalhe terá esses campos no contrato, mas `description`, `photoUrl` e `priceLevel` virão `null` para os locais do Foursquare, e os horários serão os estimados por tipo. O RF-08 permite isso ("quando disponíveis"), mas a tela mostrará "Não informado" com frequência.
 
 ## Contrato
 
@@ -96,9 +96,9 @@ Campos desconhecidos vêm `null`, e o frontend exibe "Não informado". `source` 
    ```
 
 2. `docs/openapi.yaml`, [`docs/api/trips/list-trip-places.md`](../../api/trips/list-trip-places.md), as páginas novas das duas rotas de locais e o índice [`docs/api/README.md`](../../api/README.md) atualizados. São duas operações a mais no índice.
-3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-06, quadro-resumo, matriz de rastreabilidade e questão Q-08 resolvida.
+3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-08, quadro-resumo, matriz de rastreabilidade e questão Q-08 resolvida.
 
 ## Fora deste plano
 
-- Exibição do local em mapa, que é do frontend (RF-15).
+- Exibição do local em mapa, que é do frontend (RF-17).
 - Contratação dos campos Premium do Foursquare, salvo mudança em D5.

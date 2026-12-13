@@ -1,6 +1,6 @@
 # Listar dias da viagem
 
-`GET /trips/{id}/days` · `operationId: listTripDays` · RF-12
+`GET /trips/{id}/days` · `operationId: listTripDays` · RF-14
 
 Exige ID token Firebase, perfil ativo e propriedade da viagem (`id`, UUID). Retorna `200` com a revisão do roteiro e todos os dias em ordem de data. Cada dia tem `id`, `date` (ISO 8601), `departureTime`, `returnTime` (horários locais) e `activityCount`. A lista inclui os dias vazios. A viagem tem um dia por data do período inclusivo, independentemente das paradas.
 

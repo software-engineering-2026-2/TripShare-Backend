@@ -7,7 +7,7 @@ info:
     com consultas paginadas quando aplicável e autorização por proprietário.
     As descrições estão em português; campos, enums e mensagens literais preservam a API.
     Consulte docs/api/README.md e docs/api/conventions.md para manutenção e convenções, e
-    docs/especificacao-do-projeto.md para os requisitos funcionais (RF-01–RF-16) de cada rota.
+    docs/especificacao-do-projeto.md para os requisitos funcionais do Plano B (RF-01–RF-05, RF-08–RF-17) de cada rota.
     A versão 2.0 acompanhou a remodelação do banco: a viagem não tem mais destino próprio
     (as paradas são itinerários) e as datas são obrigatórias. A versão 2.1 incluiu as consultas
     de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
@@ -22,7 +22,7 @@ tags:
   - name: Itinerários
     description: Paradas de viagens próprias.
   - name: Roteiros diários
-    description: Dias e atividades agendadas de viagens próprias (RF-12, RF-13).
+    description: Dias e atividades agendadas de viagens próprias (RF-14, RF-15).
   - name: Autenticação
     description: Cadastro e login de perfis vinculados a contas Firebase (RF-01, RF-02).
   - name: Usuários

@@ -1,6 +1,6 @@
 # Remover item não alocado da viagem
 
-`DELETE /trips/{id}/cart-items/{itemId}` · `operationId: deleteTripCartItem` · RF-09
+`DELETE /trips/{id}/cart-items/{itemId}` · `operationId: deleteTripCartItem` · RF-11
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem. Não exige confirmação.
 

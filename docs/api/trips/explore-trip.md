@@ -1,6 +1,6 @@
 # Consultar o Feed Explorar
 
-`GET /trips/{id}/explore` · `operationId: getTripExplore` · RF-07
+`GET /trips/{id}/explore` · `operationId: getTripExplore` · RF-09
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem. O parâmetro `id` é o UUID da viagem. A consulta ao Foursquare ocorre após a autorização.
 

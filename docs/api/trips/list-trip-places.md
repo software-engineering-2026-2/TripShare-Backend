@@ -1,6 +1,6 @@
 # Listar lugares da viagem
 
-`GET /trips/{id}/places` · `operationId: getTripPlaces` · RF relacionado: [RF-06](../../especificacao-do-projeto.md#rf-06--consultar-detalhes-de-locais-e-atividades)
+`GET /trips/{id}/places` · `operationId: getTripPlaces` · RF relacionado: [RF-08](../../especificacao-do-projeto.md#rf-08--consultar-detalhes-de-locais-e-atividades)
 
 Retorna uma página com os lugares do catálogo `places` usados pelas atividades da viagem. As cidades das paradas são destinos, não lugares, e não aparecem. Útil para montar o mapa e a lista de pontos da viagem.
 

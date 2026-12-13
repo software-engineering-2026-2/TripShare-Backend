@@ -1,6 +1,6 @@
 # Listar itens não alocados da viagem
 
-`GET /trips/{id}/cart-items` · `operationId: listTripCartItems` · RF-09
+`GET /trips/{id}/cart-items` · `operationId: listTripCartItems` · RF-11
 
 A rota exige ID token Firebase, perfil ativo e propriedade da viagem.
 

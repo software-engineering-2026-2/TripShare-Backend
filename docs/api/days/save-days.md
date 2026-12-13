@@ -1,6 +1,6 @@
 # Salvar roteiro manual
 
-`PUT /trips/{id}/days` · `operationId: saveTripDays` · RF-12, RF-13
+`PUT /trips/{id}/days` · `operationId: saveTripDays` · RF-14, RF-15
 
 Exige ID token Firebase, perfil ativo e propriedade da viagem (`id`, UUID). Envie a `revision` obtida na consulta e a lista `days`. Informe `dayId`, horários de saída e retorno e a lista completa de atividades de cada dia editado. Inclua os dias de origem e destino na mesma requisição ao mover uma atividade. As atividades omitidas dos dias enviados são removidas, salvo as indicadas em `returnToCartActivityIds`, que voltam aos não alocados. Agendar um item do carrinho consome o item na mesma transação. Um item vinculado a um dia só pode ser agendado naquele dia e deve respeitar sua restrição de horário.
 

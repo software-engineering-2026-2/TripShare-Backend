@@ -36,7 +36,7 @@ public class Trip {
     @JoinColumn(name = "destination_id", foreignKey = @ForeignKey(name = "fk_trips_destination"))
     private Destination destination;
 
-    /** Optional preferences (RF-16). */
+    /** Optional trip interest preferences. */
     @ManyToMany
     @JoinTable(name = "trip_interests",
             joinColumns = @JoinColumn(name = "trip_id", foreignKey = @ForeignKey(name = "fk_trip_interests_trip")),

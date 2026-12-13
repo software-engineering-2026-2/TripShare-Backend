@@ -2,7 +2,7 @@
 
 Modelo PostgreSQL 16 focado no planejamento de viagens. O esquema foi remodelado do zero em
 `V1__create_schema.sql`, que substitui as antigas V1–V8 (catálogo de destinos, comunidade, moderação e
-ranking). `V2__model_planning_requirements.sql` acrescenta o que os requisitos `RF-01`–`RF-16` da
+ranking). `V2__model_planning_requirements.sql` acrescenta o que os requisitos `RF-01`–`RF-05` e `RF-08`–`RF-17` da
 [especificação](especificacao-do-projeto.md) exigem: aceite de termos, destino opcional, detalhes e horários
 de locais, interesses e preferências, carrinho, restrições de horário, janela diária e duração das atividades.
 
@@ -146,17 +146,17 @@ carrinho de um dia e outro no carrinho global, com janela de visita. A viagem te
 | `auth` | Identidade Firebase (`uuid` = UID opaco, não um UUID PostgreSQL) | — |
 | `users` | Perfil do usuário; `auth_id` obrigatório e único | `auth` |
 | `terms_acceptances` | Aceite de uma versão dos Termos de Uso ou da Política de Privacidade (RF-01) | `users` |
-| `interests` | Lista de referência de interesses (RF-07, RF-16) | — |
+| `interests` | Lista de referência de interesses (RF-09) | — |
 | `countries` | Lista de referência de países: códigos de duas e três letras e nome em inglês (RF-04) | — |
 | `destinations` | Destinos escolhidos para viagens e paradas, em geral cidades (RF-04), com coordenadas obrigatórias. Vêm do provedor ou são digitados pelo usuário | `countries`, `users` (autor, opcional) |
-| `places` | Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`), com detalhes opcionais: categoria, interesse, bairro, foto, duração estimada e nível de preço (RF-06, RF-07) | `destinations` (opcional) |
-| `place_opening_hours` | Intervalos de funcionamento de um local por dia da semana (RF-06, RF-10) | `places` |
+| `places` | Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`), com detalhes opcionais: categoria, interesse, bairro, foto, duração estimada e nível de preço (RF-08, RF-09) | `destinations` (opcional) |
+| `place_opening_hours` | Intervalos de funcionamento de um local por dia da semana (RF-08, RF-12) | `places` |
 | `trips` | Viagem como um todo: nome, origem, período e destino fixo opcional (RF-04) | `users`, `destinations` (opcional) |
-| `trip_interests` | Preferências opcionais da viagem (RF-16) | `trips`, `interests` |
+| `trip_interests` | Preferências opcionais da viagem (suporte opcional fora do Plano B) | `trips`, `interests` |
 | `itineraries` | Cada parada da viagem (ex.: "Lisboa"), com período próprio e destino opcional | `trips`, `destinations` (opcional) |
 | `itinerary_days` | Um registro por data da viagem, com horário de saída e retorno (padrão 08:00–20:00) | `trips` |
 | `activities` | Atividade agendada em um dia: horário de início, duração, restrição e estimativas | `itinerary_days` |
-| `cart_items` | Item não alocado: sem dia (carrinho global) ou com dia e sem horário (carrinho do dia), com duração e restrição (RF-08–RF-10) | `trips`, `itinerary_days` |
+| `cart_items` | Item não alocado: sem dia (carrinho global) ou com dia e sem horário (carrinho do dia), com duração e restrição (RF-10–RF-12) | `trips`, `itinerary_days` |
 
 Decisões de modelagem:
 
@@ -179,23 +179,23 @@ Decisões de modelagem:
   viagem é calculado na consulta (`day - trips.start_date + 1`).
 - Carrinho e roteiro são tabelas separadas. Um item **sem horário** é `cart_items` (sem dia = carrinho global;
   com dia = carrinho do dia). Ao receber horário, a aplicação o move para `activities`; ao voltar aos não
-  alocados (RF-13), faz o inverso. Os dois guardam nome, local, descrição, duração e restrição. O contador
+  alocados (RF-15), faz o inverso. Os dois guardam nome, local, descrição, duração e restrição. O contador
   do carrinho é um `COUNT` (sem coluna desnormalizada). O mesmo local pode aparecer mais de uma vez
-  (o RF-08 permite duplicar após confirmação).
+  (o RF-10 permite duplicar após confirmação).
 - Toda atividade tem `starts_at` e `duration_minutes`; o término é calculado (`starts_at + duração`) e não é
   armazenado. Os horários são `time` locais ao destino; a data vem do dia. Atividades que cruzam a meia-noite
   ou fusos (voos) não são representáveis sem mudar para `timestamptz`.
 - `activities.description` guarda as observações do roteiro. `travel_minutes` é o deslocamento estimado antes da
-  atividade (nulo = desconhecido) e `estimate_pending` marca estimativas que exigem revisão (RF-11).
-- Restrição de horário (RF-10): `time_constraint` = `FREE`, `FIXED_START` (só `constraint_start`) ou `WINDOW`
+  atividade (nulo = desconhecido) e `estimate_pending` marca estimativas que exigem revisão (RF-13).
+- Restrição de horário (RF-12): `time_constraint` = `FREE`, `FIXED_START` (só `constraint_start`) ou `WINDOW`
   (`constraint_start` e `constraint_end`, com janela ≥ duração). Fica nas duas tabelas, porque acompanha o item.
 - Cada dia tem `departure_time` e `return_time` (padrão 08:00 e 20:00, saída antes do retorno).
-- Interesses são uma tabela de referência, e não um CHECK repetido: o RF-16 exige uma lista consultável, e
+- Interesses são uma tabela de referência, e não um CHECK repetido: permite manter uma lista consultável e
   `trip_interests` e `places.interest_code` apontam para ela.
-- Detalhes de local ausentes ficam `NULL` ("Não informado", RF-06). `price_level` segue a escala 1–4 do
+- Detalhes de local ausentes ficam `NULL` ("Não informado", RF-08). `price_level` segue a escala 1–4 do
   provedor. Em `place_opening_hours`, `weekday` segue a ISO 8601 (1 = segunda) e `closes_at < opens_at`
   representa um horário que passa da meia-noite.
-- O roteiro gerado (RF-11) é gravado direto, sem estado de rascunho: não há publicação, e a geração roda em
+- O roteiro gerado (RF-13) é gravado direto, sem estado de rascunho: não há publicação, e a geração roda em
   transação, então uma falha preserva o roteiro anterior.
 - Itinerários da mesma viagem podem se sobrepor (ex.: o dia da troca de cidade).
 
@@ -263,7 +263,7 @@ LEFT JOIN places p ON p.id = a.place_id
 WHERE d.trip_id = :'trip_id'::uuid
   AND coalesce(a.latitude, p.latitude) IS NOT NULL;
 
--- Itens não alocados (RF-09): carrinho global primeiro, depois o de cada dia (idx_cart_items_trip).
+-- Itens não alocados (RF-11): carrinho global primeiro, depois o de cada dia (idx_cart_items_trip).
 SELECT c.id, c.name, c.duration_minutes, c.time_constraint, c.constraint_start, c.constraint_end, d.day
 FROM cart_items c
 LEFT JOIN itinerary_days d ON d.id = c.itinerary_day_id
@@ -402,7 +402,7 @@ erDiagram
 
 Publicação, compartilhamento, avaliações, favoritos, comentários, seguidores, moderação e ranking foram
 removidos na remodelação e estão fora do escopo atual do produto. Rotas e trechos entre atividades
-(geometria do deslocamento) também não são armazenados: o RF-11 só exige o tempo estimado
+(geometria do deslocamento) também não são armazenados: o RF-13 só exige o tempo estimado
 (`activities.travel_minutes`).
 
 O dicionário completo de colunas, tipos, valores padrão e constraints está em [database-dictionary.md](database-dictionary.md).

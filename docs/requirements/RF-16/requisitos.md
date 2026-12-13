@@ -1,15 +1,15 @@
-# Plano de implementação — RF-16: preferências de viagem
+# Plano de implementação — RF-16: timeline e modos de visualização
 
 **Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`.
 
-[Requisito oficial](../../especificacao-do-projeto.md#rf-16--definir-preferências-de-viagem)
+[Requisito oficial](../../especificacao-do-projeto.md#rf-16--visualizar-roteiro-em-timeline-e-alternar-modos-de-visualização)
 
 ## Objetivo
 
-Permitir que o usuário escolha, por viagem, os interesses que filtram o Feed Explorar. O feed já aplica os interesses salvos, mas nenhuma rota permite salvá-los.
+Fornecer os dados para o frontend exibir o dia em uma linha do tempo e alternar entre os modos Planejamento, Dividido e Mapa. A apresentação é do frontend.
 
-Nenhuma migration é necessária. A V2 já criou `trip_interests` e preencheu `interests` com as sete opções. Este plano não depende de outros RFs e pode ser implementado em paralelo.
+No backend, [`GET /trips/{id}/days/{dayId}`](../../api/days/get-day.md) já devolve as atividades em ordem, com início, término e duração. **A única lacuna é a lista de itens não alocados**, usada no modo Planejamento, que será entregue pelo RF-11. Nenhuma migration nem rota própria é necessária.
 
 ## Decisões necessárias
 
@@ -17,62 +17,38 @@ A recomendação é uma proposta, não uma regra aprovada. O restante do plano s
 
 | ID | Decisão | Recomendação | Se for diferente |
 | --- | --- | --- | --- |
-| D16-1 | Com preferências salvas, o feed pode mostrar tudo? | Sim, com um parâmetro opcional `useInterests=false` em `GET /trips/{id}/explore`. O RF diz que o feed "pode ser filtrado"; hoje o filtro é sempre aplicado. | Para ver tudo, o usuário teria de apagar as preferências. |
-| D16-2 | `POST /trips` também recebe as preferências? | Não. Ao cadastrar a viagem, o frontend cria a viagem e depois salva as preferências. Se a segunda chamada falhar, a viagem continua válida. | Uma única chamada exige mudar o contrato de criação. |
+| D14-1 | Quem define os limites de Manhã, Tarde, Noite e Madrugada? | O frontend. A especificação já trata o turno como agrupamento visual. | O backend teria de devolver o turno de cada atividade. |
+| D14-2 | O RF-16 pode ser marcado como "Implementado" no backend quando o RF-11 for entregue? | Sim. Não restará lacuna no backend. | A situação continua "Parcial" até o frontend ficar pronto. |
 
 ## Contrato
 
-**`GET /interests`** — lista as opções disponíveis, em ordem alfabética do rótulo.
+Nenhuma rota nova. Cada modo usa rotas que já existem ou estão previstas em outro RF:
 
-```json
-[{"code": "CAFES", "label": "Cafés"}, {"code": "MUSEUMS", "label": "Museus"}]
-```
+| Modo | Dados | Rota | Situação |
+| --- | --- | --- | --- |
+| Planejamento | Timeline | `GET /trips/{id}/days/{dayId}` | Pronta |
+| Planejamento | Itens não alocados | `GET /trips/{id}/cart-items` | Falta (RF-11) |
+| Dividido | Timeline e mapa | `GET /trips/{id}/days/{dayId}` | Pronta |
+| Mapa | Pontos do dia | `GET /trips/{id}/days/{dayId}` | Pronta (ver RF-17) |
 
-**`GET /trips/{id}/interests`** — devolve os interesses da viagem, no mesmo formato. Sem preferências, `200` com `[]`.
-
-**`PUT /trips/{id}/interests`** — substitui toda a seleção e devolve o resultado. Lista vazia remove as preferências.
-
-```json
-{"interests": ["MUSEUMS", "CAFES"]}
-```
-
-| Código | Rótulo |
-| --- | --- |
-| `BEACHES` | Praias |
-| `TRAILS` | Trilhas |
-| `RESTAURANTS` | Restaurantes |
-| `CAFES` | Cafés |
-| `MUSEUMS` | Museus |
-| `LANDMARKS` | Pontos turísticos |
-| `WINERIES` | Vinícolas |
-
-| Situação | Resposta |
-| --- | --- |
-| Campo `interests` ausente ou `null`, ou código desconhecido | `400`; a seleção anterior é mantida |
-| Código repetido na lista | Aceito e gravado uma vez |
-| Viagem de outro usuário | `403` |
-| Viagem inexistente | `404` |
+Para a timeline, o frontend usa de cada atividade `id`, `name`, `startsAt`, `endsAt` e `durationMinutes`. O `id` permite destacar a mesma atividade na timeline e no mapa. Um dia sem atividades retorna `200` com `activities: []`.
 
 ## Tarefas
 
-1. Criar `InterestRepository` e o DTO com código e rótulo.
-2. Criar em `Trip` o método que substitui os interesses.
-3. Criar o serviço e o controller das três rotas. A escrita usa `ownedTripForUpdate`.
-4. Adicionar `useInterests` a `ExploreController` e `ExploreService`, com padrão `true`, para manter o comportamento atual.
-5. Adicionar um teste que salve preferências pela API e confirme o filtro no feed.
+1. Entregar o [RF-11](../RF-11/requisitos.md).
+2. Adicionar um teste que consulte um dia com atividades salvas fora de ordem e confirme a ordem cronológica, o término calculado e a lista vazia em um dia sem atividades.
+3. Atualizar a situação do RF-16 na especificação, conforme D14-2.
 
 ## Critérios de aceite
 
-- [ ] Salvar, trocar e remover preferências funciona, e a consulta reflete cada mudança.
-- [ ] Código desconhecido retorna `400` e mantém a seleção anterior.
-- [ ] Viagem sem preferências continua com o feed completo.
-- [ ] Com preferências, o feed é filtrado; com `useInterests=false`, mostra tudo.
-- [ ] Mudar preferências não altera roteiro, carrinho nem a `revision`.
-- [ ] Usuário sem acesso à viagem recebe `403`.
+- [ ] As atividades do dia vêm em ordem de início, com duração e término corretos.
+- [ ] Uma atividade que termina depois da meia-noite traz a data seguinte em `endsAt`.
+- [ ] Um dia vazio retorna `200` com lista vazia.
+- [ ] Os itens não alocados da viagem podem ser consultados pelo RF-11.
 
 ## Atenção
 
-O feed só funciona em viagens com destino. Sem o RF-04, um usuário novo salva as preferências, mas ainda não consegue ver o efeito delas.
+O frontend precisa decidir em qual turno aparece uma atividade que atravessa dois deles. O mais simples é usar o horário de início.
 
 ## Conclusão
 
@@ -84,10 +60,10 @@ O feed só funciona em viagens com destino. Sem o RF-04, um usuário novo salva 
    ./mvnw -Pdatabase-it verify
    ```
 
-2. `docs/openapi.yaml`, as páginas novas das três operações, [`explore-trip.md`](../../api/trips/explore-trip.md) e o índice [`docs/api/README.md`](../../api/README.md) atualizados. São três operações a mais no índice.
+2. [`docs/api/days/get-day.md`](../../api/days/get-day.md) passa a citar o RF-16. Nenhuma operação a mais no índice.
 3. Na [especificação](../../especificacao-do-projeto.md): situação do RF-16, quadro-resumo e matriz de rastreabilidade.
 
 ## Fora deste plano
 
-- Criar ou editar a lista de interesses.
-- Usar os interesses na geração do roteiro (RF-11).
+- Cores, agrupamento por turno, alternância de modos e destaque da seleção, que são do frontend.
+- Itens não alocados (RF-11) e mapa (RF-17).

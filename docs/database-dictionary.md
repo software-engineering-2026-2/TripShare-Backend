@@ -9,7 +9,7 @@ retornam `SQLSTATE 23514`.
 
 ## activities
 
-Atividade agendada no roteiro de um dia (RF-12, RF-13). Sempre tem horário de início; o término é calculado (`starts_at + duration_minutes`). Horários são locais ao destino; a data vem de `itinerary_days.day`. `place_id` liga a atividade a um local do catálogo, sem substituir nome e coordenadas próprios. `description` guarda as observações. `travel_minutes` e `estimate_pending` registram estimativas de deslocamento e pendências do roteiro inteligente (RF-11). As colunas `time_constraint`, `constraint_start` e `constraint_end` repetem a restrição de horário do item do carrinho (RF-10).
+Atividade agendada no roteiro de um dia (RF-14, RF-15). Sempre tem horário de início; o término é calculado (`starts_at + duration_minutes`). Horários são locais ao destino; a data vem de `itinerary_days.day`. `place_id` liga a atividade a um local do catálogo, sem substituir nome e coordenadas próprios. `description` guarda as observações. `travel_minutes` e `estimate_pending` registram estimativas de deslocamento e pendências do roteiro inteligente (RF-13). As colunas `time_constraint`, `constraint_start` e `constraint_end` repetem a restrição de horário do item do carrinho (RF-12).
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -77,7 +77,7 @@ uq_auth_uuid: UNIQUE (uuid);
 
 ## cart_items
 
-Itens não alocados da viagem (RF-08, RF-09): sem `itinerary_day_id`, ficam no carrinho global; com dia, no carrinho daquele dia. Ao ganhar horário no roteiro, o item vira uma `activities`. A restrição de horário (RF-10) é livre (`FREE`), início fixo (`FIXED_START`) ou janela (`WINDOW`), e a janela não pode ser menor que a duração. Excluir o dia devolve o item ao carrinho global; excluir a viagem remove o carrinho.
+Itens não alocados da viagem (RF-10, RF-11): sem `itinerary_day_id`, ficam no carrinho global; com dia, no carrinho daquele dia. Ao ganhar horário no roteiro, o item vira uma `activities`. A restrição de horário (RF-12) é livre (`FREE`), início fixo (`FIXED_START`) ou janela (`WINDOW`), e a janela não pode ser menor que a duração. Excluir o dia devolve o item ao carrinho global; excluir a viagem remove o carrinho.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -201,7 +201,7 @@ CREATE TRIGGER trg_destinations_updated_at BEFORE UPDATE ON public.destinations 
 
 ## interests
 
-Lista de referência de interesses (RF-07, RF-16), inserida pela V2: `BEACHES`, `TRAILS`, `RESTAURANTS`, `CAFES`, `MUSEUMS`, `LANDMARKS` e `WINERIES`, com rótulos em português.
+Lista de referência de interesses (RF-09), inserida pela V2: `BEACHES`, `TRAILS`, `RESTAURANTS`, `CAFES`, `MUSEUMS`, `LANDMARKS` e `WINERIES`, com rótulos em português.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -258,7 +258,7 @@ CREATE TRIGGER trg_itineraries_updated_at BEFORE UPDATE ON public.itineraries FO
 
 ## itinerary_days
 
-Um registro por data da viagem, com o horário de saída e retorno do dia (padrão 08:00–20:00, RF-11–RF-13). `day` fica dentro do período da viagem (trigger `validate_itinerary_day`). O "dia N" é calculado a partir de `trips.start_date`.
+Um registro por data da viagem, com o horário de saída e retorno do dia (padrão 08:00–20:00, RF-13–RF-15). `day` fica dentro do período da viagem (trigger `validate_itinerary_day`). O "dia N" é calculado a partir de `trips.start_date`.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -288,7 +288,7 @@ CREATE TRIGGER trg_itinerary_days_updated_at BEFORE UPDATE ON public.itinerary_d
 
 ## place_opening_hours
 
-Horários de funcionamento de um local (RF-06, RF-07, RF-10). `weekday` segue a ISO 8601 (1 = segunda, igual a `java.time.DayOfWeek`). Um dia pode ter vários intervalos; `closes_at < opens_at` significa que fecha depois da meia-noite.
+Horários de funcionamento de um local (RF-08, RF-09, RF-12). `weekday` segue a ISO 8601 (1 = segunda, igual a `java.time.DayOfWeek`). Um dia pode ter vários intervalos; `closes_at < opens_at` significa que fecha depois da meia-noite.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -310,7 +310,7 @@ uq_place_opening_hours: UNIQUE (place_id, weekday, opens_at);
 
 ## places
 
-Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`). Os detalhes do RF-06/RF-07 (`category`, `interest_code`, `neighborhood`, `photo_url`, `estimated_duration_minutes`, `price_level` de 1 a 4) são opcionais: `NULL` significa "Não informado". `destination_id` é o destino da viagem que importou o local, quando conhecido.
+Catálogo de atrações e pontos de interesse, normalmente de um provedor externo (`source`, `external_id`). Os detalhes do RF-08/RF-09 (`category`, `interest_code`, `neighborhood`, `photo_url`, `estimated_duration_minutes`, `price_level` de 1 a 4) são opcionais: `NULL` significa "Não informado". `destination_id` é o destino da viagem que importou o local, quando conhecido.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
@@ -388,7 +388,7 @@ uq_terms_acceptances: UNIQUE (user_id, document, version);
 
 ## trip_interests
 
-Preferências opcionais da viagem (RF-16). Nenhuma linha significa viagem sem preferências.
+Preferências opcionais da viagem (suporte de esquema fora do escopo do Plano B). Nenhuma linha significa viagem sem preferências.
 
 | Coluna | Tipo | Aceita NULL | Padrão / expressão gerada |
 |---|---|---|---|
