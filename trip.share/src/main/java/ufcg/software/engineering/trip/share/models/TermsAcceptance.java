@@ -2,6 +2,7 @@ package ufcg.software.engineering.trip.share.models;
 
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -36,4 +37,12 @@ public class TermsAcceptance {
     @CreationTimestamp
     @Column(name = "accepted_at", nullable = false, updatable = false)
     private Instant acceptedAt;
+
+    public static TermsAcceptance create(User user, LegalDocument document, String version) {
+        TermsAcceptance acceptance = new TermsAcceptance();
+        acceptance.user = Objects.requireNonNull(user);
+        acceptance.document = Objects.requireNonNull(document);
+        acceptance.version = Objects.requireNonNull(version);
+        return acceptance;
+    }
 }

@@ -63,7 +63,8 @@ class TripPlacesApiTest {
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"uuid":"%s","username":"%s","name":"Test User"}
+                                {"uuid":"%s","username":"%s","name":"Test User",
+                                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                                 """.formatted(uid, username)))
                 .andExpect(status().isCreated());
     }

@@ -38,14 +38,16 @@ paths:
       description: |
         Exige token Firebase válido, mas não perfil local. O uuid do corpo deve ser igual ao UID do token.
         O e-mail vem do token; email, role e status enviados pelo cliente são ignorados (role USER, status ACTIVE).
-        UID, e-mail ou username já cadastrados (sem diferenciar maiúsculas) retornam 409. Insere auth e users
-        na mesma transação. O aceite dos termos do RF-01 não é recebido nem persistido.
+        As versões dos Termos de Uso e da Política de Privacidade devem ser idênticas às configuradas no backend.
+        UID, e-mail ou username já cadastrados (sem diferenciar maiúsculas) retornam 409. Insere auth, users e um
+        aceite por documento na mesma transação. Com vários problemas, a ordem é: token, corpo, UID, e-mail do
+        token, termos e dados já cadastrados.
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/RegisterRequest'}
-            example: {uuid: firebase-uid-alex, username: alex, name: Alex Lima, hometown: Campina Grande}
+            example: {uuid: firebase-uid-alex, username: alex, name: Alex Lima, hometown: Campina Grande, termsOfUseVersion: '1.0', privacyPolicyVersion: '1.0'}
       responses:
         '201':
           description: Perfil criado.
@@ -55,7 +57,7 @@ paths:
               examples:
                 criado: {$ref: '#/components/examples/User'}
         '400':
-          description: Invalid request body para JSON/DTO inválido; Firebase token must contain a valid email para token sem e-mail válido.
+          description: Invalid request body para JSON/DTO inválido; Firebase token must contain a valid email para token sem e-mail válido; Current terms must be accepted para versão dos termos ausente ou diferente da configurada.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/BadRequestBody'}
@@ -64,6 +66,8 @@ paths:
                   value: {status: 400, message: Invalid request body}
                 email:
                   value: {status: 400, message: Firebase token must contain a valid email}
+                termos:
+                  value: {status: 400, message: Current terms must be accepted}
         '401': {$ref: '#/components/responses/UnauthorizedOrUidMismatch'}
         '409':
           description: UID, e-mail ou username já cadastrados, inclusive por corrida concorrente.
@@ -1342,14 +1346,16 @@ components:
                 $ref: '#/components/schemas/Itinerary'
     RegisterRequest:
       type: object
-      required: [uuid, username, name]
+      required: [uuid, username, name, termsOfUseVersion, privacyPolicyVersion]
       properties:
         uuid: {type: string, maxLength: 128, description: "UID do Firebase; deve ser igual ao UID do token."}
         username: {type: string, maxLength: 50, description: "Não branco; salvo com trim(). Único sem diferenciar maiúsculas."}
         name: {type: string, maxLength: 120, description: "Nome de exibição não branco; salvo com trim()."}
         phone: {type: string, nullable: true, maxLength: 32, pattern: '^\+[1-9]\d{1,14}$', description: "Telefone E.164 opcional."}
-        bio: {type: string, nullable: true, description: "Biografia opcional; sem limite no DTO."}
-        hometown: {type: string, nullable: true, description: "Cidade de origem opcional; sem limite no DTO."}
+        bio: {type: string, nullable: true, maxLength: 500, description: "Biografia opcional."}
+        hometown: {type: string, nullable: true, maxLength: 120, description: "Cidade de origem opcional."}
+        termsOfUseVersion: {type: string, description: "Versão aceita dos Termos de Uso; idêntica à configurada no backend, sem remover espaços."}
+        privacyPolicyVersion: {type: string, description: "Versão aceita da Política de Privacidade; idêntica à configurada no backend, sem remover espaços."}
     LoginRequest:
       type: object
       required: [uuid]

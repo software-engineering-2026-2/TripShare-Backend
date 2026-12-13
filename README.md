@@ -47,10 +47,15 @@ integração com PostgreSQL, não precisam dessas credenciais.
 | `FIREBASE_CREDENTIALS_FILE` | Caminho no host do JSON que o Compose monta no container. | `./.secrets/firebase.json` |
 | `FOURSQUARE_KEY_PATH` | Caminho da chave do Foursquare lido pela JVM. | `file:../.secrets/foursquare.txt`; se não existir, `file:./.secrets/foursquare.txt`. |
 | `FOURSQUARE_TIMEOUT_SECONDS` | Tempo limite, em segundos, de conexão e de resposta do Foursquare. | `5` |
+| `APP_LEGAL_TERMS_OF_USE_VERSION` | Versão dos Termos de Uso exigida no cadastro. | `1.0` |
+| `APP_LEGAL_PRIVACY_POLICY_VERSION` | Versão da Política de Privacidade exigida no cadastro. | `1.0` |
 
 Todas são opcionais quando os arquivos estão em `.secrets/` na raiz do repositório. Ao sobrescrever um caminho
 lido pela JVM, use o prefixo `file:`. O Compose monta somente a credencial do Firebase: o serviço `spring`
 ainda não recebe a chave do Foursquare, e as rotas acima respondem `503` no container.
+
+As versões dos termos devem ser iguais às fixadas no frontend. A aplicação não inicia se uma delas estiver vazia,
+tiver espaços nas pontas ou passar de 20 caracteres.
 
 Sobem o banco, o migrador e a aplicação; o migrador termina antes de a aplicação iniciar:
 

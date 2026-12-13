@@ -201,7 +201,7 @@ README.html
 .exercism
 
 # Local database credentials and backups
-.env
+trip.share/.env
 .env.*
 !.env.example
 .old/

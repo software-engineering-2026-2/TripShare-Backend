@@ -58,7 +58,8 @@ class UserProfileApiTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"uuid":"%s","username":"%s","name":"%s","phone":"+5583999999999",
-                                 "bio":"Bio inicial","hometown":"%s"}
+                                 "bio":"Bio inicial","hometown":"%s",
+                                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                                 """.formatted(uid, username, name, hometown)))
                 .andExpect(status().isCreated());
     }

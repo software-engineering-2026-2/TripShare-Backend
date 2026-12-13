@@ -14,9 +14,9 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 | [Dicionário de dados](database-dictionary.md) | Referência das tabelas das migrations `V1__create_schema.sql`, `V2__model_planning_requirements.sql` e `V3__move_itinerary_days_to_trips.sql`, com tipos, nulabilidade, valores padrão, constraints, índices e triggers. | Para conferir definições de armazenamento e mapeamentos. |
 | [Autenticação](auth.md) | Fluxo de cadastro e login com Firebase e Spring Security, validação do token e consulta ao perfil no PostgreSQL. | Para entender a autenticação ou investigar erros de login e cadastro. |
 | [Plano dos RFs essenciais parciais](requirements/essential-rfs-implementation-plan.md) | Proposta de implementação de RF-01, RF-02, RF-04 e RF-06: decisões pendentes, contratos, tarefas e critérios de aceite por PR. | Antes de implementar um desses RFs. As decisões listadas ainda precisam de aprovação. |
-| [Plano do RF-01](requirements/RF-01/implementation_plan_RF-01.md) | Proposta de implementação do RF-01 (aceite dos termos): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-01. |
-| [Plano do RF-04](requirements/RF-04/implementation_plan_RF-04.md) | Proposta de implementação do RF-04 (destino da viagem): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-04. |
-| [Plano do RF-06](requirements/RF-06/implementation_plan_RF-06.md) | Proposta de implementação do RF-06 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-06. |
+| [Plano do RF-01](requirements/RF-01/requisitos.md) | Proposta de implementação do RF-01 (aceite dos termos): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-01. |
+| [Plano do RF-04](requirements/RF-04/requisitos.md) | Proposta de implementação do RF-04 (destino da viagem): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-04. |
+| [Plano do RF-06](requirements/RF-06/requisitos.md) | Proposta de implementação do RF-06 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-06. |
 
 ## Documentação relacionada
 

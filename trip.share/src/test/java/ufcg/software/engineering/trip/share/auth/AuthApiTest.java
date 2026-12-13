@@ -48,7 +48,8 @@ class AuthApiTest {
     private ResultActions register() throws Exception {
         return request("register", """
                 {"uuid":"firebase-uid","username":"traveler","name":"Test User",
-                 "phone":"+5583999999999","bio":"Traveler","hometown":"Campina Grande"}
+                 "phone":"+5583999999999","bio":"Traveler","hometown":"Campina Grande",
+                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                 """);
     }
 
@@ -152,7 +153,8 @@ class AuthApiTest {
             "{\"uuid\":\"firebase-uid\",\"username\":\"test\",\"name\":\"   \"}",
             "{\"uuid\":\"firebase-uid\",\"username\":\"test\",\"name\":\"Test\",\"phone\":\"123\"}"})
     void register_invalidProfile_shouldReturn400WithoutWrites(String body) throws Exception {
-        request("register", body).andExpect(status().isBadRequest());
+        request("register", body).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request body"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM auth", Integer.class)).isZero();
     }
 
@@ -167,7 +169,8 @@ class AuthApiTest {
     void register_duplicateUsernameIgnoringCase_shouldReturn409() throws Exception {
         register().andExpect(status().isCreated());
         when(tokenService.validate("valid-token")).thenReturn(new AuthenticatedUser("second-uid", "second@example.invalid"));
-        request("register", "{\"uuid\":\"second-uid\",\"username\":\"TRAVELER\",\"name\":\"Second\"}")
+        request("register", "{\"uuid\":\"second-uid\",\"username\":\"TRAVELER\",\"name\":\"Second\""
+                + ",\"termsOfUseVersion\":\"1.0\",\"privacyPolicyVersion\":\"1.0\"}")
                 .andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM auth", Integer.class)).isEqualTo(1);
     }
@@ -176,7 +179,8 @@ class AuthApiTest {
     void register_duplicateEmailIgnoringCase_shouldReturn409() throws Exception {
         register().andExpect(status().isCreated());
         when(tokenService.validate("valid-token")).thenReturn(new AuthenticatedUser("second-uid", "USER@EXAMPLE.INVALID"));
-        request("register", "{\"uuid\":\"second-uid\",\"username\":\"second\",\"name\":\"Second\"}")
+        request("register", "{\"uuid\":\"second-uid\",\"username\":\"second\",\"name\":\"Second\""
+                + ",\"termsOfUseVersion\":\"1.0\",\"privacyPolicyVersion\":\"1.0\"}")
                 .andExpect(status().isConflict());
         assertThat(jdbc.queryForObject("SELECT count(*) FROM auth", Integer.class)).isEqualTo(1);
     }
@@ -185,7 +189,8 @@ class AuthApiTest {
     void register_clientRoleAndEmail_shouldUseTrustedDefaultsAndTokenEmail() throws Exception {
         request("register", """
                 {"uuid":"firebase-uid","username":"test","name":"Test",
-                 "email":"attacker@example.invalid","role":"ADMIN","status":"SUSPENDED"}
+                 "email":"attacker@example.invalid","role":"ADMIN","status":"SUSPENDED",
+                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                 """).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("user@example.invalid"))
                 .andExpect(jsonPath("$.role").value("USER"))

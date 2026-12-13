@@ -89,7 +89,7 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 
 | Código | Nome | Prioridade | Situação no backend |
 | --- | --- | --- | --- |
-| RF-01 | Cadastrar usuário | Essencial | Parcial |
+| RF-01 | Cadastrar usuário | Essencial | Implementado |
 | RF-02 | Autenticar usuário e encerrar sessão | Essencial | Implementado |
 | RF-03 | Visualizar e editar perfil do usuário | Importante | Implementado |
 | RF-04 | Cadastrar e consultar viagens | Essencial | Parcial |
@@ -131,10 +131,11 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   2. Passo 2, e-mail já cadastrado por qualquer método: informar que a conta existe e orientar o acesso pelo método original (RF-02), sem duplicar.
   3. Passo 4, nome de usuário em uso ou termos não aceitos: solicitar outro nome ou o aceite, sem criar a conta.
 
-> **Situação no backend — Parcial**
+> **Situação no backend — Implementado**
 > - Rota: [`POST /auth/register`](api/auth/register.md). O frontend cria a credencial no Firebase (passos 1–2) e envia o ID token. O backend cria `auth` (UID Firebase) e `users` com `username`, `name`, e-mail **lido do token**, mais `phone`, `bio` e `hometown` opcionais.
 > - Atendido: unicidade de UID, e-mail e username (sem diferenciar maiúsculas) → `409`; validação de tamanho dos campos → `400`; senha nunca chega ao backend.
-> - Lacuna: **o cadastro ainda não recebe nem grava o aceite dos termos**. A tabela `terms_acceptances` (documento, versão e data, uma linha por versão aceita) já existe desde a V2.
+> - Aceite dos termos: o cadastro exige `termsOfUseVersion` e `privacyPolicyVersion` idênticas às versões configuradas no backend → `400` com `Current terms must be accepted` em caso de diferença. Grava um aceite por documento em `terms_acceptances`, com versão e data, na transação do perfil.
+> - Decisão (Q-03): cada documento tem uma única versão, inicialmente `1.0`, fixa no frontend e configurada no backend. Contas criadas antes dessa regra não têm aceite registrado.
 > - Divergência: o cadastro aceita `phone`, `bio` e `hometown`, além dos dados mínimos do RF.
 
 ### RF-02 — Autenticar usuário e encerrar sessão
@@ -460,7 +461,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 
 | RF | Rotas | Documentação | Testes |
 | --- | --- | --- | --- |
-| RF-01 | `POST /auth/register` | [register](api/auth/register.md) | `AuthApiTest`, `AuthPostgresIT` |
+| RF-01 | `POST /auth/register` | [register](api/auth/register.md) | `AuthApiTest`, `RegisterTermsApiTest`, `RegisterConfiguredTermsApiTest`, `LegalPropertiesTest`, `AuthPostgresIT` |
 | RF-02 | `POST /auth/login`; filtro Firebase em todas as rotas | [login](api/auth/login.md), [auth.md](auth.md) | `AuthApiTest`, `AuthPostgresIT`, `FirebaseAuthenticationFilterTest`, `FirebaseSecurityMockMvcTest`, `FirebaseTokenServiceTest`, `FirebaseAuthIntegrationTest` |
 | RF-03 | `PATCH /users/me`, `GET /users/{id}` | [update-my-profile](api/users/update-my-profile.md), [get-public-profile](api/users/get-public-profile.md) | `UserApiTest`, `UserProfileApiTest` |
 | RF-04 | `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
@@ -502,7 +503,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 | ID | Questão ou divergência | RFs |
 | --- | --- | --- |
 | Q-01 | Decidido: o destino fixo é opcional (`trips.destination_place_id`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04 |
-| Q-03 | A tabela `terms_acceptances` existe, mas `POST /auth/register` ainda não recebe nem grava o aceite. Qual versão vigente dos documentos o frontend deve enviar? | RF-01 |
+| Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
 | Q-08 | Qual será a fonte do detalhe? O nível de preço 1–4 basta para "custos"? | RF-06 |
 | Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-11) e mapa (RF-15)? | RF-11, RF-15 |

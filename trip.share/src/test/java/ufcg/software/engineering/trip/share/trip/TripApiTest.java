@@ -48,7 +48,8 @@ class TripApiTest {
                         .header("Authorization", "Bearer valid-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"uuid":"firebase-uid","username":"traveler","name":"Test User"}
+                                {"uuid":"firebase-uid","username":"traveler","name":"Test User",
+                                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                                 """))
                 .andExpect(status().isCreated());
     }
@@ -351,7 +352,8 @@ class TripApiTest {
                         .header("Authorization", "Bearer other-token")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"uuid":"other-user-uid","username":"otherguy","name":"Other Guy"}
+                                {"uuid":"other-user-uid","username":"otherguy","name":"Other Guy",
+                                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                                 """))
                 .andExpect(status().isCreated());
 

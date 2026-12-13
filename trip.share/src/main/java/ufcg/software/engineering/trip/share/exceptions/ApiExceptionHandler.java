@@ -21,6 +21,7 @@ public class ApiExceptionHandler {
         return switch (exception.reason()) {
             case UID_MISMATCH -> error(HttpStatus.UNAUTHORIZED, "UID does not match the Firebase token");
             case INVALID_EMAIL -> error(HttpStatus.BAD_REQUEST, "Firebase token must contain a valid email");
+            case TERMS_NOT_ACCEPTED -> error(HttpStatus.BAD_REQUEST, "Current terms must be accepted");
             case USER_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "User profile not found");
             case USER_SUSPENDED -> error(HttpStatus.FORBIDDEN, "User is suspended");
             case DUPLICATE_USER -> error(HttpStatus.CONFLICT, "UID, email or username already registered");
