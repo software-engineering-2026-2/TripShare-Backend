@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: TripShare — API do backend
-  version: '2.3'
+  version: '2.4'
   description: |
     Contrato de autenticação, perfis, viagens, paradas, roteiros diários, Feed Explorar e carrinho,
     com consultas paginadas quando aplicável e autorização por proprietário.
@@ -13,7 +13,8 @@ info:
     de viagens, o gerenciamento de itinerários e as rotas de autenticação e perfis.
     A versão 2.2 inclui os roteiros diários e seu salvamento manual. Desde a migration V4, as
     paradas usam destinationId, que substitui placeId.
-    A versão 2.3 inclui o Feed Explorar e a inclusão de atrações.
+    A versão 2.3 inclui o Feed Explorar e a inclusão de atrações. A versão 2.4 inclui a busca
+    e o cadastro de destinos e o destino nas respostas de viagem.
 servers:
   - url: http://localhost:8080
     description: Ambiente local padrão; substitua pela URL do seu ambiente.
@@ -26,6 +27,8 @@ tags:
     description: Cadastro e login de perfis vinculados a contas Firebase (RF-01, RF-02).
   - name: Usuários
     description: Perfil público e edição do próprio perfil (RF-03).
+  - name: Destinos
+    description: Busca e cadastro de cidades para viagens e paradas (RF-04).
   - name: Viagens
     description: Criação, edição, exclusão e consultas autorizadas pelo proprietário.
 security:
@@ -164,6 +167,103 @@ paths:
         '403': {$ref: '#/components/responses/UserSuspended'}
         '404': {$ref: '#/components/responses/UserNotFound'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /destinations:
+    get:
+      tags: [Destinos]
+      operationId: searchDestinations
+      summary: Busca destinos pelo nome.
+      description: |
+        Exige perfil ativo, verificado antes dos parâmetros. Com more=false, devolve os destinos salvos cujo nome
+        começa com o texto; sem nenhum, ou com more=true, usa o provedor (Open-Meteo, dados GeoNames).
+        Destinos manuais aparecem somente para quem os criou. Uma opção com id já está salva.
+      externalDocs:
+        description: Documentação completa da busca.
+        url: api/destinations/search-destinations.md
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: Início do nome, medido sem os espaços das pontas.
+          schema: {type: string, minLength: 3, maxLength: 100}
+          example: gramado
+        - name: country
+          in: query
+          description: Código de país com duas letras. Vazio equivale a não informado; inexistente devolve lista vazia.
+          schema: {type: string, pattern: '^([A-Za-z]{2})?$'}
+          example: BR
+        - name: more
+          in: query
+          description: true consulta o provedor mesmo havendo destinos salvos com o nome.
+          schema: {type: boolean, default: false}
+      responses:
+        '200':
+          description: Até 10 opções, ou lista vazia.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 10
+                items: {$ref: '#/components/schemas/DestinationOption'}
+              example:
+                - id: null
+                  source: GEONAMES
+                  externalId: '3462284'
+                  name: Gramado
+                  municipality: Gramado
+                  region: Rio Grande do Sul
+                  country: Brazil
+                  countryCode: BR
+                  latitude: -29.37861
+                  longitude: -50.87389
+        '400':
+          description: Parâmetro inválido.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 400, message: Invalid search parameters}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/UserSuspended'}
+        '404': {$ref: '#/components/responses/UserNotFound'}
+        '503': {$ref: '#/components/responses/ExploreOrCartUnavailable'}
+    post:
+      tags: [Destinos]
+      operationId: createDestination
+      summary: Salva o destino escolhido ou um destino manual.
+      description: |
+        Exige perfil ativo, verificado antes dos campos. Com externalId, grava os dados do provedor ou devolve o
+        registro já salvo; os demais campos são ignorados. Sem externalId, cria um destino manual com os dados
+        enviados, visível somente na busca de quem o criou.
+      externalDocs:
+        description: Documentação completa do cadastro.
+        url: api/destinations/create-destination.md
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateDestinationRequest'}
+            examples:
+              provedor:
+                value: {source: GEONAMES, externalId: '3462284'}
+              manual:
+                value: {name: Vila Nova, region: Paraíba, countryCode: BR, latitude: -7.1, longitude: -35.1}
+      responses:
+        '200':
+          description: Destino salvo, novo ou já existente.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Destination'}
+              example: {id: 90000000-0000-0000-0000-000000000001, name: Gramado, municipality: Gramado, region: Rio Grande do Sul, countryCode: BR}
+        '400': {$ref: '#/components/responses/InvalidBody'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/UserSuspended'}
+        '404':
+          description: User profile not found ou Destination not found (inexistente no provedor, tipo não aceito ou país desconhecido).
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+              example: {status: 404, message: Destination not found}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/ExploreOrCartUnavailable'}
   /trips:
     get:
       tags:
@@ -189,6 +289,7 @@ paths:
                   startDate: '2027-01-10'
                   endDate: '2027-01-14'
                   durationDays: 5
+                  destination: {id: 90000000-0000-0000-0000-000000000001, name: Lisboa, municipality: Lisboa, region: Lisboa, countryCode: PT}
                   createdAt: '2026-11-17T12:00:00Z'
                   updatedAt: '2026-11-17T12:00:00Z'
                 page: 0
@@ -237,6 +338,7 @@ paths:
               origin: Campina Grande
               startDate: '2027-01-10'
               endDate: '2027-01-14'
+              destinationId: 90000000-0000-0000-0000-000000000001
       responses:
         '201':
           description: Viagem criada.
@@ -265,7 +367,7 @@ paths:
               schema: {$ref: '#/components/schemas/Error'}
               example: {status: 403, message: User is suspended}
         '404':
-          description: Perfil inexistente (User profile not found).
+          description: Perfil inexistente (User profile not found) ou destino inexistente (Destination not found).
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
@@ -296,6 +398,7 @@ paths:
                 startDate: '2027-01-10'
                 endDate: '2027-01-14'
                 durationDays: 5
+                destination: {id: 90000000-0000-0000-0000-000000000001, name: Lisboa, municipality: Lisboa, region: Lisboa, countryCode: PT}
                 createdAt: '2026-11-17T12:00:00Z'
                 updatedAt: '2026-11-17T12:00:00Z'
         '401':
@@ -361,6 +464,7 @@ paths:
                 startDate: '2027-01-10'
                 endDate: '2027-01-14'
                 durationDays: 5
+                destination: {id: 90000000-0000-0000-0000-000000000001, name: Lisboa, municipality: Lisboa, region: Lisboa, countryCode: PT}
                 createdAt: '2026-11-17T12:00:00Z'
                 updatedAt: '2026-11-17T12:10:00Z'
         '400':
@@ -1365,7 +1469,7 @@ components:
           schema: {$ref: '#/components/schemas/Error'}
           example: {status: 403, message: You do not own this trip}
     NotFound:
-      description: User profile not found para UID sem perfil; Trip not found para viagem inexistente ou já excluída.
+      description: User profile not found para UID sem perfil; Trip not found para viagem inexistente ou já excluída. Na edição da viagem, também Destination not found para destinationId inexistente.
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
@@ -1579,6 +1683,43 @@ components:
         name: {type: string, description: "Nome de exibição."}
         bio: {type: string, nullable: true, description: "Biografia."}
         hometown: {type: string, nullable: true, description: "Cidade de origem."}
+    Destination:
+      type: object
+      required: [id, name, municipality, region, countryCode]
+      properties:
+        id: {type: string, format: uuid, description: "Use como destinationId em viagens e paradas."}
+        name: {type: string, description: "Nome da localidade."}
+        municipality: {type: string, nullable: true, description: "Município; diferencia homônimos."}
+        region: {type: string, nullable: true, description: "Estado, região ou província."}
+        countryCode: {type: string, pattern: '^[A-Z]{2}$', description: "Código do país com duas letras."}
+    DestinationOption:
+      type: object
+      required: [id, source, externalId, name, municipality, region, country, countryCode, latitude, longitude]
+      properties:
+        id: {type: string, format: uuid, nullable: true, description: "Destino já salvo; null quando precisa ser salvo."}
+        source: {type: string, description: "GEONAMES, MANUAL ou outra origem de um destino salvo."}
+        externalId: {type: string, nullable: true, description: "Identificador no provedor; null em destinos manuais."}
+        name: {type: string, description: "Nome da localidade."}
+        municipality: {type: string, nullable: true, description: "Município; diferencia homônimos."}
+        region: {type: string, nullable: true, description: "Estado, região ou província."}
+        country: {type: string, description: "Nome do país em inglês."}
+        countryCode: {type: string, pattern: '^[A-Z]{2}$', description: "Código do país com duas letras."}
+        latitude: {type: number, minimum: -90, maximum: 90, description: "Latitude em graus decimais."}
+        longitude: {type: number, minimum: -180, maximum: 180, description: "Longitude em graus decimais."}
+    CreateDestinationRequest:
+      type: object
+      description: |
+        Com externalId, exige source GEONAMES e ignora os demais campos. Sem externalId (ausente, null ou em branco),
+        cria um destino manual e exige name, countryCode, latitude e longitude.
+      properties:
+        source: {type: string, nullable: true, description: "GEONAMES com externalId; ignorado em destinos manuais."}
+        externalId: {type: string, nullable: true, description: "Somente dígitos, sem zero à esquerda; em branco cria um destino manual."}
+        name: {type: string, nullable: true, maxLength: 120, description: "Limite medido sem os espaços das pontas."}
+        municipality: {type: string, nullable: true, maxLength: 120, description: "Em branco é gravado como null."}
+        region: {type: string, nullable: true, maxLength: 120, description: "Em branco é gravado como null."}
+        countryCode: {type: string, nullable: true, description: "Código existente, em maiúsculas ou minúsculas."}
+        latitude: {type: number, nullable: true, minimum: -90, maximum: 90, description: "Arredondada para 6 casas decimais."}
+        longitude: {type: number, nullable: true, minimum: -180, maximum: 180, description: "Arredondada para 6 casas decimais."}
     CreateTripRequest:
       type: object
       required: [name, startDate, endDate]
@@ -1602,6 +1743,11 @@ components:
           type: string
           format: date
           description: Data final, igual ou posterior à inicial.
+        destinationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Destino existente, obtido em /destinations. Não cria uma parada.
     UpdateTripRequest:
       type: object
       description: Todos os campos são opcionais; null equivale a omissão. O objeto vazio é aceito.
@@ -1627,6 +1773,11 @@ components:
           format: date
           nullable: true
           description: Nova data final; null preserva a atual.
+        destinationId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Novo destino; null preserva o atual, sem opção de removê-lo.
     Error:
       type: object
       required: [status, message]
@@ -2000,7 +2151,7 @@ components:
         longitude: {type: number, nullable: true, minimum: -180, maximum: 180, description: "Longitude em graus decimais; null junto com latitude."}
     Trip:
       type: object
-      required: [id, userId, name, origin, startDate, endDate, durationDays, createdAt, updatedAt]
+      required: [id, userId, name, origin, startDate, endDate, durationDays, destination, createdAt, updatedAt]
       properties:
         id: {type: string, format: uuid, description: "UUID da viagem."}
         userId: {type: string, format: uuid, description: "UUID interno do proprietário, não o UID Firebase."}
@@ -2009,6 +2160,11 @@ components:
         startDate: {type: string, format: date, description: "Início da viagem."}
         endDate: {type: string, format: date, description: "Término da viagem."}
         durationDays: {type: integer, format: int32, minimum: 1, description: "Duração inclusiva em dias, calculada pelas datas."}
+        destination:
+          type: object
+          nullable: true
+          description: Destino da viagem; null quando não definido.
+          allOf: [{$ref: '#/components/schemas/Destination'}]
         createdAt: {type: string, format: date-time, description: "Instante da criação."}
         updatedAt: {type: string, format: date-time, description: "Instante da última alteração."}
   examples:
@@ -2038,5 +2194,6 @@ components:
         startDate: '2027-01-10'
         endDate: '2027-01-14'
         durationDays: 5
+        destination: {id: 90000000-0000-0000-0000-000000000001, name: Lisboa, municipality: Lisboa, region: Lisboa, countryCode: PT}
         createdAt: '2026-11-17T12:00:00Z'
         updatedAt: '2026-11-17T12:00:00Z'

@@ -30,7 +30,7 @@ Exigência de perfil local por grupo de rotas:
 | `POST /auth/register` | Não pode existir ainda; a rota o cria. O `uuid` do corpo deve coincidir com o UID do token. |
 | `POST /auth/login` | Deve existir e estar ativo. O `uuid` do corpo deve coincidir com o UID do token. |
 | `GET /users/{id}` | Não é verificado; basta um token válido. O perfil consultado não pode estar suspenso. |
-| `PATCH /users/me`, rotas `/trips` e de itinerários | Deve existir e estar ativo. |
+| `PATCH /users/me`, rotas `/destinations`, `/trips` e de itinerários | Deve existir e estar ativo. Em `/destinations`, é verificado antes dos parâmetros e campos. |
 
 Nas rotas de viagens e itinerários, perfil inexistente retorna `404` e perfil suspenso retorna `403`. Na criação de viagem, esse perfil se torna o proprietário. Na listagem de viagens, a consulta é limitada a esse proprietário. Nas operações sobre uma viagem, o serviço verifica o perfil, sua situação, a existência da viagem e sua propriedade, nessa ordem. Não há exceção para administradores acessarem viagens alheias.
 
@@ -44,9 +44,9 @@ Veja o [fluxo de autenticação](../auth.md) para os detalhes do Firebase.
 
 As regras desta seção valem para as rotas de viagens e itinerários. Para cadastro e perfil, veja [cadastrar perfil](auth/register.md#acesso-e-entrada) e [editar o próprio perfil](users/update-my-profile.md#acesso-e-entrada).
 
-Na criação da viagem, `name`, `startDate` e `endDate` não podem estar ausentes ou nulos; `origin` é opcional. Veja [criar viagem](trips/create-trip.md).
+Na criação da viagem, `name`, `startDate` e `endDate` não podem estar ausentes ou nulos; `origin` e `destinationId` são opcionais. Veja [criar viagem](trips/create-trip.md).
 
-No PATCH, os campos ausentes ou `null` não substituem os valores existentes. Não é possível apagar datas com `null`. Um objeto `{}` é aceito.
+No PATCH, os campos ausentes ou `null` não substituem os valores existentes. Não é possível apagar datas nem o destino com `null`. Um objeto `{}` é aceito.
 
 Strings vazias não equivalem a omissão: nome vazio ou apenas com espaços é rejeitado, e `origin` vazio ou só com espaços é salvo como `null` (no PATCH, remove a origem). Nome e origem são salvos com `trim()` e validados até 120 caracteres antes dele.
 
@@ -101,7 +101,7 @@ Os erros tratados por `ApiExceptionHandler` e pela segurança usam o formato aba
 | `500` | `Database operation failed` | Violação de integridade capturada sem um tratamento de negócio específico. |
 | `503` | `Database operation unavailable` | Falha de acesso ao banco capturada pelo handler. |
 | `503` | `Firebase authentication unavailable` | Não foi possível validar o token por indisponibilidade da autenticação. |
-| `503` | `External place source unavailable` | Falha na API externa de locais (Foursquare). Mapeado no handler, mas nenhuma rota atual o produz. |
+| `503` | `External place source unavailable` | Falha na API externa de atrações (Foursquare) ou de cidades (Open-Meteo). |
 
 Conflitos conhecidos de período retornam `409`. A edição de viagem preserva a resposta de negócio com `conflicts` quando o serviço identifica as paradas incompatíveis. Violações conhecidas dos triggers/constraints de período, inclusive em corridas concorrentes, retornam `{status, message}` sem `conflicts`: `Itinerary period must be inside the trip period`, `Remove itinerary days outside the new itinerary period first` ou `Adjust itineraries outside the new trip period first`, conforme a regra. Outras violações de integridade conservam o `500` documentado. Isso não adiciona detecção geral de edição concorrente.
 

@@ -1,6 +1,6 @@
 # Plano de implementação — RF-04: destino da viagem
 
-**Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
+**Estado:** implementado. Este documento é o ponto de partida; **vale a [SPEC](SPEC.md) aprovada**, que mudou a ordem da busca (banco primeiro), criou a tabela `countries` e incluiu os destinos manuais (migration V5).
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`, com a migration V4.
 
 [Requisito oficial](../../especificacao-do-projeto.md#rf-04--cadastrar-e-consultar-viagens) · [Visão geral dos planos](../essential-rfs-implementation-plan.md)
@@ -9,7 +9,40 @@
 
 Permitir que o usuário busque, diferencie e escolha o destino da viagem. Também destrava o Feed Explorar (RF-07): hoje nenhuma rota permite cadastrar uma cidade, então o feed só encontra destino em dados de seed.
 
-Nenhuma migration é necessária. A V4 já criou a tabela `destinations`, separada das atrações (`places`), e as ligações com viagens e paradas. Este plano não depende dos outros RFs e pode ser implementado em paralelo.
+Este plano não depende dos outros RFs e pode ser implementado em paralelo.
+
+## Modelagem
+
+O usuário escolhe primeiro o **destino**, em geral uma cidade, e a partir dele os **locais** que quer visitar. A V4 já separou os dois conceitos, e nenhuma outra migration é necessária:
+
+```text
+destinations (cidades)
+ ├── trips.destination_id         destino da viagem, opcional
+ ├── itineraries.destination_id   destino da parada, opcional
+ └── places.destination_id        cidade do local, opcional
+      ├── cart_items.place_id
+      └── activities.place_id
+```
+
+| Coluna de `destinations` | Obrigatória | Observação |
+| --- | --- | --- |
+| `source`, `external_id` | Sim | Par único: identifica a cidade no provedor e impede duplicatas. |
+| `name` | Sim | |
+| `municipality`, `region` | Não | Diferenciam cidades com o mesmo nome. |
+| `country_code` | Sim | Duas letras. O nome do país não é gravado. |
+| `latitude`, `longitude` | Sim | Usadas na busca do Feed Explorar. |
+
+- O carrinho e as atividades só apontam para `places`. As chaves estrangeiras já impedem uma cidade no carrinho ou uma atração como destino; não é preciso validar isso no código.
+- Um local importado pelo carrinho recebe o destino da viagem, se houver. O código já faz isso, mas só terá efeito quando esta entrega permitir definir o destino.
+
+Detalhes em [database.md](../../database.md) e no [dicionário](../../database-dictionary.md#destinations).
+
+## Já decidido
+
+- Um único campo de busca, em vez de caixas de país, estado e cidade.
+- O frontend chama o nosso backend, que chama o provedor.
+- `destinations` começa vazia e é preenchida conforme os usuários escolhem destinos. Não há carga inicial de cidades.
+- O destino da viagem é opcional.
 
 ## Decisões necessárias
 
@@ -35,14 +68,38 @@ O frontend nunca chama o provedor diretamente. Assim, trocar de provedor não ex
 
 O passo 3 separado evita chamar um serviço externo dentro da transação da viagem e atende às **paradas** sem alterar suas rotas, que já aceitam `destinationId`.
 
-**De onde vem a resposta:**
+## Banco e memória como cache
 
-| Rota | 1º | 2º | Provedor fora do ar |
-| --- | --- | --- | --- |
-| `GET /destinations` | Busca repetida: memória | Provedor | Destinos já gravados no banco com aquele nome |
-| `POST /destinations` | Banco, pelo par `source` + `externalId` | Provedor | `503`, se não estiver no banco |
+São dois caches com papéis diferentes:
 
-A busca por nome **não** consulta o banco primeiro: ele só tem os destinos já escolhidos por alguém, e uma "Gramado" gravada esconderia as outras.
+| | Memória do backend | Tabela `destinations` |
+| --- | --- | --- |
+| O que guarda | A lista completa de cada busca | Cada destino que alguém escolheu |
+| Quando é preenchida | Depois de uma busca no provedor | No `POST /destinations` |
+| Duração | Algumas horas, com limite de tamanho; some ao reiniciar | Permanente |
+| Para que serve | Não repetir a mesma busca | Não consultar de novo um destino conhecido e servir de reserva |
+
+```text
+GET /destinations?query=gramado
+  1. busca repetida?          → responde da memória
+  2. senão                    → consulta o provedor e guarda na memória
+  3. provedor fora do ar?     → responde com os destinos do banco com aquele nome
+  4. nada no banco?           → 503
+
+POST /destinations
+  1. source + externalId já no banco?  → devolve o id, sem chamar o provedor
+  2. senão                             → consulta o provedor, grava e devolve o id
+  3. provedor fora do ar?              → 503
+```
+
+**Por que a busca não olha o banco primeiro:** ele só conhece os destinos já escolhidos. Se Ana escolheu Gramado, no Rio Grande do Sul, Bruno buscaria "gramado" e não veria a de Santa Catarina. Na escolha isso não acontece, porque o ID identifica exatamente uma cidade.
+
+Regras do cache:
+
+- **Não guardar na memória as respostas de reserva nem os erros.** Senão, uma lista incompleta continuaria aparecendo por horas depois de o provedor voltar.
+- **A chave da memória** é a busca normalizada (sem espaços nas pontas e em minúsculas) junto com o país.
+- **A busca de reserva respeita o filtro `country`** e ordena por nome, região e município.
+- **Os destinos gravados não expiram.** Nome e coordenadas de uma cidade raramente mudam.
 
 ## Contrato
 
@@ -64,7 +121,7 @@ A busca por nome **não** consulta o banco primeiro: ele só tem os destinos já
 ]
 ```
 
-`municipality` é necessário porque região e país nem sempre bastam: a busca por "Gramado" devolve três resultados no Rio Grande do Sul. `country` é só para exibição; o banco guarda apenas `countryCode`.
+`municipality` é necessário porque região e país nem sempre bastam: a busca por "Gramado" devolve três resultados no Rio Grande do Sul. `country` é só para exibição. Nas respostas de reserva, o backend o obtém a partir de `countryCode`, em português.
 
 **`POST /destinations`** — recebe `source` e `externalId`. Nome e coordenadas enviados pelo cliente são ignorados. Retorna `200` com `id`, `name`, `municipality`, `region` e `countryCode`. Repetir a chamada devolve o mesmo `id`.
 
@@ -82,7 +139,7 @@ A busca por nome **não** consulta o banco primeiro: ele só tem os destinos já
 
 1. Criar `DestinationClient`, seguindo o padrão de `ExternalPlaceClient` (`HttpClient`, timeout configurável e `ExternalPlaceException`). Buscar com `language=pt` e manter **um único** `HttpClient`: reutilizar a conexão reduziu a chamada de 0,85 s para 0,20 s em teste.
 2. Filtrar os resultados por tipo: cidades e povoados (`PPL*`) e ilhas (`ISL`). Pedir ao provedor mais do que as 10 opções exibidas, porque aeroportos, montanhas e clubes também aparecem e são descartados.
-3. Guardar as buscas repetidas em memória, com tamanho máximo e validade de algumas horas.
+3. Guardar as buscas em memória, com tamanho máximo, validade de algumas horas e as regras da seção de cache.
 4. Criar `DestinationService` e `DestinationController`, exigindo perfil ativo. Acrescentar a `DestinationRepository` a busca por `source` + `externalId`, a busca por nome e uma inserção com `ON CONFLICT DO NOTHING`, no modelo de `PlaceRepository.insertExternalPlace`.
 5. Adicionar o destino a `Trip.create`, `Trip.update`, `CreateTripRequest`, `UpdateTripRequest`, `TripResponse` e `TripService`.
 6. Carregar o destino junto com a lista em `TripRepository.findByUserId` (`@EntityGraph`), para não fazer uma consulta por viagem.
@@ -92,9 +149,12 @@ A busca por nome **não** consulta o banco primeiro: ele só tem os destinos já
 
 - [ ] Busca com menos de 3 letras retorna `400`, sem chamar o provedor.
 - [ ] Busca repetida não chama o provedor de novo.
-- [ ] Escolher um destino já gravado não chama o provedor.
+- [ ] Escolher um destino já gravado não chama o provedor e funciona com ele fora do ar.
 - [ ] Com o provedor fora do ar, a busca devolve os destinos gravados com aquele nome e, sem nenhum, `503`.
+- [ ] Depois que o provedor volta, a mesma busca devolve a lista completa.
+- [ ] Com uma "Gramado" já gravada, a busca continua devolvendo todas as outras.
 - [ ] Nome ambíguo devolve várias opções distinguíveis por município, região e país.
+- [ ] Um local importado pelo carrinho de uma viagem com destino fica ligado a esse destino.
 - [ ] Viagem criada com destino o devolve na criação, na consulta, na lista e na edição.
 - [ ] Destino inexistente não cria viagem.
 - [ ] Viagem sem destino continua funcionando, inclusive com o provedor fora do ar.
@@ -104,7 +164,7 @@ A busca por nome **não** consulta o banco primeiro: ele só tem os destinos já
 
 ## Atenção
 
-- **Um local importado pelo carrinho já recebe o destino da viagem** (`places.destination_id`). Isso só passa a ter efeito quando esta entrega permitir definir o destino.
+- **A lista de reserva pode estar incompleta**, e a resposta não avisa. O usuário pode não encontrar a cidade que procura enquanto o provedor estiver fora do ar; nesse caso, ele cria a viagem sem destino e o define depois.
 - **A busca de reserva no banco diferencia acentos**, ao contrário do provedor: "sao paulo" não encontra "São Paulo". É aceitável para uma reserva.
 - A consulta por ID (`/v1/get?id=`) respondeu corretamente em teste manual, mas não foi localizada na documentação pública da Open-Meteo. Confirmar antes de implementar. Alternativa: receber também o texto da busca em `POST /destinations`, refazê-la e localizar o ID no resultado.
 

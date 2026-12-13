@@ -30,7 +30,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 class DatabaseMigrationIT {
 
     private static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:16-alpine");
-    private static final int MIGRATIONS = 4;
+    private static final int MIGRATIONS = 5;
     private static final String USER = "10000000-0000-0000-0000-000000000001";
     private static final String TRIP = "40000000-0000-0000-0000-000000000001";
     private static final String CITY = "60000000-0000-0000-0000-000000000001";
@@ -44,7 +44,7 @@ class DatabaseMigrationIT {
     private static final String MUSEUM_ACTIVITY = "70000000-0000-0000-0000-000000000001";
     private static final String DAY_CART_ITEM = "80000000-0000-0000-0000-000000000001";
     private static final List<String> DOMAIN_TABLES = List.of("auth", "users", "terms_acceptances", "interests",
-        "destinations", "places", "place_opening_hours", "trips", "trip_interests", "itineraries", "itinerary_days", "activities",
+        "countries", "destinations", "places", "place_opening_hours", "trips", "trip_interests", "itineraries", "itinerary_days", "activities",
         "cart_items");
     private String schema;
 
@@ -143,8 +143,12 @@ class DatabaseMigrationIT {
         assertThat(count("SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"))
             .isEqualTo(DOMAIN_TABLES.size() + 1); // Domain tables plus Flyway history.
         for (var table : DOMAIN_TABLES) {
-            // interests is reference data inserted by V2; everything else starts empty.
-            assertThat(count("SELECT count(*) FROM " + table)).isEqualTo(table.equals("interests") ? 7 : 0);
+            // interests (V2) and countries (V5) are reference data; everything else starts empty.
+            assertThat(count("SELECT count(*) FROM " + table)).isEqualTo(switch (table) {
+                case "interests" -> 7;
+                case "countries" -> 250;
+                default -> 0;
+            });
         }
         assertThat(flyway().migrate().migrationsExecuted).isZero();
         assertThat(count("SELECT count(*) FROM flyway_schema_history WHERE success")).isEqualTo(MIGRATIONS);
@@ -480,7 +484,7 @@ class DatabaseMigrationIT {
                 VALUES ('%2$s','31000000-0000-0000-0000-000000000004','Later',60);
             """.formatted(USER, TRIP, CITY_FIRST_DAY));
 
-        assertThat(flyway().migrate().migrationsExecuted).isOne();
+        assertThat(flyway().migrate().migrationsExecuted).isEqualTo(MIGRATIONS - 3);
 
         assertThat(value("SELECT string_agg(name, ', ' ORDER BY name) FROM places"))
             .isEqualTo("Scheduled stop, Stop in cart, Unused attraction");
@@ -507,6 +511,41 @@ class DatabaseMigrationIT {
         rejected(insert.formatted("'test'", "NULL", "'Name'", "'BR'", "0", "0"));
         rejected(insert.formatted("'test'", "'2'", "'Name'", "NULL", "0", "0"));
         rejected(insert.formatted("'test'", "'2'", "'Name'", "'BR'", "NULL", "NULL"));
+    }
+
+    @Test
+    void migrateV4_demoDestinations_shouldKeepRecords() throws SQLException {
+        Flyway.configure().configuration(flyway().getConfiguration()).target("4").load().migrate();
+        try (var connection = connection()) {
+            ScriptUtils.executeSqlScript(connection, new FileSystemResource("scripts/seeds/demo.sql"));
+        }
+        var snapshot = "SELECT string_agg(concat_ws('|', id, source, external_id, name, country_code, latitude, longitude), ';' ORDER BY id) FROM destinations";
+        var before = value(snapshot);
+
+        assertThat(flyway().migrate().migrationsExecuted).isOne();
+
+        assertThat(value(snapshot)).isEqualTo(before).contains("Demo City", "Demo Beach Town");
+        assertThat(count("SELECT count(*) FROM destinations WHERE created_by IS NULL")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM trips")).isOne();
+        assertThat(count("SELECT count(*) FROM itineraries WHERE destination_id IS NOT NULL")).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM places")).isEqualTo(3);
+    }
+
+    @Test
+    void countries_shouldBeUniqueReferenceDataUsedByDestinations() throws SQLException {
+        seed();
+        assertThat(value("SELECT string_agg(concat_ws(' ', code, iso3, name), ', ' ORDER BY code) FROM countries "
+            + "WHERE code IN ('BO','BR','US','XK')")).isEqualTo("BO BOL Bolivia, BR BRA Brazil, US USA United States, XK XKX Kosovo");
+        rejected("INSERT INTO countries(code,iso3,name) VALUES ('BR','ZZZ','Repeated code')");
+        rejected("INSERT INTO countries(code,iso3,name) VALUES ('ZZ','BRA','Repeated ISO code')");
+        rejected("INSERT INTO countries(code,iso3,name) VALUES ('ZZ','ZZZ','Brazil')");
+        rejectedByCheck("INSERT INTO countries(code,iso3,name) VALUES ('zz','ZZZ','Lowercase')");
+        var insert = "INSERT INTO destinations(source,external_id,name,country_code,latitude,longitude) VALUES (%s,%s,'Name','%s',0,0)";
+        rejectedByForeignKey(insert.formatted("'test'", "'1'", "ZZ"));
+        rejectedByForeignKey("DELETE FROM countries WHERE code = 'BR'");
+        rejectedByCheck(insert.formatted("'test'", "NULL", "BR")); // Only manual destinations have no provider ID.
+        execute(insert.formatted("'MANUAL'", "NULL", "BR"));
+        execute(insert.formatted("'MANUAL'", "NULL", "BR"));
     }
 
     @Test

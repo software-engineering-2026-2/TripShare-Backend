@@ -69,7 +69,7 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | Termo | Definição | Representação no backend |
 | --- | --- | --- |
 | Viagem | Planejamento privado de um usuário, com título, destino e período (datas de início e término). A duração em dias inclui as duas datas. | Tabela `trips` (`name`, `origin`, `start_date`, `end_date`, `destination_id` opcional). |
-| Destino | Onde a viagem ou a parada acontece, em geral uma cidade. É escolhido antes dos locais. | Tabela `destinations` (`source`, `external_id`, nome, município, região, país e coordenadas). Sem API para buscar ou cadastrar. |
+| Destino | Onde a viagem ou a parada acontece, em geral uma cidade. É escolhido antes dos locais. | Tabela `destinations` (`source`, `external_id`, nome, município, região, país e coordenadas) e `countries`. [Busca](api/destinations/search-destinations.md) e [cadastro](api/destinations/create-destination.md) em `/destinations`. |
 | Itinerário / parada | Trecho da viagem em um destino (ex.: "Lisboa"), com período próprio dentro da viagem. | Tabela `itineraries`, ligada opcionalmente a um destino (`destination_id`). CRUD em `/trips/{id}/itineraries`. |
 | Dia | Data da viagem. Cada dia possui um roteiro, criado vazio com a viagem. | Tabela `itinerary_days` (um registro por data da viagem). Consultas e edição em [roteiros diários](api/README.md). |
 | Roteiro do dia | Sequência de atividades de um dia, com horário de início e duração, entre o horário de saída (padrão 08:00) e o de retorno (padrão 20:00). | Atividades de um `itinerary_days`, que guarda `departure_time` e `return_time` (padrão 08:00/20:00). [API do dia](api/days/get-day.md). |
@@ -93,7 +93,7 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-01 | Cadastrar usuário | Essencial | Implementado |
 | RF-02 | Autenticar usuário e encerrar sessão | Essencial | Implementado |
 | RF-03 | Visualizar e editar perfil do usuário | Importante | Implementado |
-| RF-04 | Cadastrar e consultar viagens | Essencial | Parcial |
+| RF-04 | Cadastrar e consultar viagens | Essencial | Implementado |
 | RF-05 | Editar ou excluir viagem | Essencial | Implementado |
 | RF-06 | Consultar detalhes de locais e atividades | Essencial | Parcial |
 | RF-07 | Visualizar Feed Explorar | Essencial | Implementado |
@@ -206,10 +206,12 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, destino ambíguo: apresentar opções de cidade, região e país.
   2. Passo 4, término anterior ao início ou destino não identificado: solicitar correção, sem salvar.
 
-> **Situação no backend — Parcial**
-> - Rotas: [`POST /trips`](api/trips/create-trip.md) recebe `name`, `origin` (opcional), `startDate` e `endDate`, calcula `durationDays` (inclusivo) e recusa término anterior ao início (`400`); o dono é o usuário do token. [`GET /trips`](api/trips/list-trips.md) lista, paginadas, as viagens do usuário, e [`GET /trips/{id}`](api/trips/get-trip.md) consulta uma delas.
+> **Situação no backend — Implementado**
+> - Rotas: [`POST /trips`](api/trips/create-trip.md) recebe `name`, `origin` (opcional), `startDate`, `endDate` e `destinationId` (opcional), calcula `durationDays` (inclusivo) e recusa término anterior ao início (`400`); o dono é o usuário do token. [`GET /trips`](api/trips/list-trips.md) lista, paginadas, as viagens do usuário, e [`GET /trips/{id}`](api/trips/get-trip.md) consulta uma delas.
 > - Paradas (destinos): [`/trips/{id}/itineraries`](api/README.md) cria, lista, consulta, edita e exclui itinerários manuais, com destino opcional (`destinationId`) e período dentro da viagem.
-> - Lacunas: o destino fixo **opcional** já existe no banco (`trips.destination_id`, V4), mas a API ainda não o recebe; nenhuma rota busca ou cadastra destinos, que só entram pelo seed; não há identificação nem desambiguação de destino (fluxo alternativo 1).
+> - Destino: [`GET /destinations`](api/destinations/search-destinations.md) devolve opções com município, região e país (fluxo alternativo 1), primeiro dos destinos salvos e depois do Open-Meteo. [`POST /destinations`](api/destinations/create-destination.md) salva a escolha ou um destino manual. As respostas de viagem trazem `destination`.
+> - Decisão (Q-01): o destino da viagem é opcional e **não** cria uma parada.
+> - Limites: o provedor quase não devolve estados e classifica alguns bairros como povoado. O uso gratuito dele é restrito a fins não comerciais.
 > - Divergência: a viagem tem `origin` (cidade de partida), que não aparece no RF. A criação grava um roteiro vazio por data da viagem (RF-12).
 
 ### RF-05 — Editar ou excluir viagem
@@ -465,7 +467,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-01 | `POST /auth/register` | [register](api/auth/register.md) | `AuthApiTest`, `RegisterTermsApiTest`, `RegisterConfiguredTermsApiTest`, `LegalPropertiesTest`, `AuthPostgresIT` |
 | RF-02 | `POST /auth/login`; filtro Firebase em todas as rotas | [login](api/auth/login.md), [auth.md](auth.md) | `AuthApiTest`, `AuthPostgresIT`, `FirebaseAuthenticationFilterTest`, `FirebaseSecurityMockMvcTest`, `FirebaseTokenServiceTest`, `FirebaseAuthIntegrationTest` |
 | RF-03 | `PATCH /users/me`, `GET /users/{id}` | [update-my-profile](api/users/update-my-profile.md), [get-public-profile](api/users/get-public-profile.md) | `UserApiTest`, `UserProfileApiTest` |
-| RF-04 | `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
+| RF-04 | `GET /destinations`, `POST /destinations`, `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [search-destinations](api/destinations/search-destinations.md), [create-destination](api/destinations/create-destination.md), [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `DestinationPostgresIT`, `DestinationClientTest`, `SearchCacheTest`, `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
 | RF-05 | `PATCH /trips/{id}`, `GET /trips/{id}/delete-preview`, `DELETE /trips/{id}`, `PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}` | [update-trip](api/trips/update-trip.md), [preview-trip-deletion](api/trips/preview-trip-deletion.md), [delete-trip](api/trips/delete-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT`, `DatabaseMigrationIT` |
 | RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota de detalhe) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
 | RF-07 | `GET /trips/{id}/explore` | [Feed Explorar](api/trips/explore-trip.md) | `ExploreServiceTest`, `ExploreApiTest`, `ExternalPlaceClientTest` |
@@ -505,7 +507,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 
 | ID | Questão ou divergência | RFs |
 | --- | --- | --- |
-| Q-01 | Decidido: o destino fixo é opcional (`trips.destination_id`), e os destinos têm tabela própria (`destinations`). Falta definir, na API, como o destino escolhido no cadastro se relaciona com as paradas (`itineraries`), por exemplo criando uma parada que cobre a viagem inteira. | RF-04 |
+| Q-01 | **Resolvida.** Como o destino da viagem se relaciona com as paradas (`itineraries`)? O destino é opcional, fica em `trips.destination_id` e não cria uma parada. | RF-04 |
 | Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
 | Q-08 | Qual será a fonte do detalhe? O nível de preço 1–4 basta para "custos"? | RF-06 |

@@ -13,6 +13,7 @@ public record TripResponse(
         LocalDate startDate,
         LocalDate endDate,
         int durationDays,
+        DestinationResponse destination,
         Instant createdAt,
         Instant updatedAt) {
 
@@ -25,6 +26,7 @@ public record TripResponse(
                 trip.getStartDate(),
                 trip.getEndDate(),
                 trip.getDurationDays(),
+                DestinationResponse.from(trip.getDestination()),
                 trip.getCreatedAt(),
                 trip.getUpdatedAt());
     }

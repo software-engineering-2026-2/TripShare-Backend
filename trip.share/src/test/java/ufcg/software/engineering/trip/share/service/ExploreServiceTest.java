@@ -51,6 +51,7 @@ import ufcg.software.engineering.trip.share.models.Place;
 import ufcg.software.engineering.trip.share.models.PlaceType;
 import ufcg.software.engineering.trip.share.models.Trip;
 import ufcg.software.engineering.trip.share.models.User;
+import ufcg.software.engineering.trip.share.repository.DestinationRepository;
 import ufcg.software.engineering.trip.share.repository.ItineraryDayRepository;
 import ufcg.software.engineering.trip.share.repository.ItineraryRepository;
 import ufcg.software.engineering.trip.share.repository.PlaceRepository;
@@ -83,15 +84,16 @@ class ExploreServiceTest {
     void setUp() {
         when(userRepository.findByAuthUuid(IDENTITY.uid())).thenReturn(Optional.of(owner));
         when(owner.getId()).thenReturn(UUID.fromString("30000000-0000-0000-0000-000000000001"));
-        TripService tripService = new TripService(tripRepository, userRepository, placeRepository, dayRepository);
+        TripService tripService = new TripService(tripRepository, userRepository, placeRepository, dayRepository,
+                mock(DestinationRepository.class));
         service = new ExploreService(tripService, itineraryRepository, placeRepository, externalPlaceClient);
     }
 
     @Test
     void getTripExplore_withSelectedStop_usesItsCoordinatesBeforeFixedDestination() {
         Trip trip = ownedTripWithDestination(city("Lisboa"));
-        BigDecimal latitude = new BigDecimal("38.8");
-        BigDecimal longitude = new BigDecimal("-9.4");
+        BigDecimal latitude = new BigDecimal("38.800000");
+        BigDecimal longitude = new BigDecimal("-9.400000");
         Destination sintra = Destination.create("TEST", "sintra", "Sintra", null, null, "PT", latitude, longitude);
         when(itineraryRepository.findByIdAndTripId(STOP_ID, TRIP_ID))
                 .thenReturn(Optional.of(itinerary(trip, sintra)));

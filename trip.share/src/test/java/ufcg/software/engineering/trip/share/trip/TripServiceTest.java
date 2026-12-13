@@ -82,7 +82,7 @@ class TripServiceTest {
         var conflict = new ItineraryConflict(UUID.randomUUID(), "Porto", START.plusDays(3), END);
         when(trips.findItinerariesOutsidePeriod(tripId, START, START.plusDays(1))).thenReturn(List.of(conflict));
 
-        var request = new UpdateTripRequest(null, null, null, START.plusDays(1));
+        var request = new UpdateTripRequest(null, null, null, START.plusDays(1), null);
         assertThatThrownBy(() -> service.updateTrip(tripId, request, identity))
                 .isInstanceOfSatisfying(TripPeriodConflictException.class,
                         exception -> assertThat(exception.getConflicts()).containsExactly(conflict));
@@ -97,7 +97,7 @@ class TripServiceTest {
         when(trip.getEndDate()).thenReturn(END);
         when(trips.saveAndFlush(trip)).thenReturn(trip);
 
-        service.updateTrip(tripId, new UpdateTripRequest("Novo nome", null, null, null), identity);
+        service.updateTrip(tripId, new UpdateTripRequest("Novo nome", null, null, null, null), identity);
 
         verify(trips, never()).findItinerariesOutsidePeriod(any(), any(), any());
         verify(trip).update("Novo nome", null, START, END);
