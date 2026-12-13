@@ -77,8 +77,8 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | Local | Ponto de interesse (atração, museu, restaurante etc.), com nome, categoria, descrição, localização e, quando houver, endereço, horários, duração estimada e custos. | Tabela `places` (`source`, `external_id`, destino opcional, categoria, interesse, bairro, foto, duração estimada, nível de preço), `place_opening_hours` e cliente Foursquare. |
 | Feed Explorar | Feed de cards de locais do destino, filtrável por categoria e pelos interesses da viagem. | [API do Feed Explorar](api/trips/explore-trip.md). |
 | Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). [API de inclusão](api/trips/add-cart-item.md). |
-| Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. Sem API. |
-| Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. Sem API. |
+| Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. [Listagem](api/trips/list-cart-items.md), [edição](api/trips/update-cart-item.md) e [remoção](api/trips/delete-cart-item.md). |
+| Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. [API de restrição](api/trips/update-cart-item-time-constraint.md). |
 | Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Não implementado. |
 | Roteiro manual | Roteiro montado pelo usuário, que define o horário e a ordem de cada atração. | Não implementado. |
 | Turno | Agrupamento visual por horário: Manhã, Tarde, Noite e Madrugada. | Responsabilidade do frontend. |
@@ -98,8 +98,8 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-06 | Consultar detalhes de locais e atividades | Essencial | Parcial |
 | RF-07 | Visualizar Feed Explorar | Essencial | Implementado |
 | RF-08 | Adicionar atração ao carrinho | Essencial | Implementado |
-| RF-09 | Gerenciar itens não alocados | Essencial | Não implementado |
-| RF-10 | Definir restrições de horário | Importante | Não implementado |
+| RF-09 | Gerenciar itens não alocados | Essencial | Implementado |
+| RF-10 | Definir restrições de horário | Importante | Implementado |
 | RF-11 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Não implementado |
 | RF-12 | Gerar roteiro manualmente | Essencial | Implementado |
 | RF-13 | Gerenciar e salvar atividades do roteiro | Essencial | Implementado |
@@ -318,7 +318,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, carrinho vazio: informar e orientar o acesso ao Feed Explorar (RF-07).
   2. Passo 3, duração inválida: rejeitar e manter o valor anterior.
 
-> **Situação no backend — Não implementado (tabela pronta).** As duas listas e o contador são consultas sobre `cart_items` (`itinerary_day_id` nulo ou preenchido), indexadas por `idx_cart_items_trip`. O banco garante que o dia pertence à viagem e devolve o item ao carrinho global se o dia for removido. O salvamento manual permite agendar um item existente ou devolver uma atividade aos não alocados.
+> **Situação no backend — Implementado.** [`GET /trips/{id}/cart-items`](api/trips/list-cart-items.md) devolve o contador total, a lista global e os carrinhos por dia (omitindo dias sem itens), incluindo restrições e atividades manuais devolvidas com `placeId` nulo. [`PATCH /trips/{id}/cart-items/{itemId}`](api/trips/update-cart-item.md) atribui um dia e/ou edita a duração (validando contra `1..1440` e contra eventual janela `WINDOW`). [`DELETE /trips/{id}/cart-items/{itemId}`](api/trips/delete-cart-item.md) remove o item com `204` sem alterar o roteiro nem a revisão.
 
 ### RF-10 — Definir restrições de horário
 
@@ -338,7 +338,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, janela menor que a duração ou horário inválido: solicitar correção, sem salvar.
   2. Passo 3, horário fora do funcionamento conhecido do local: avisar e permitir manter.
 
-> **Situação no backend — Não implementado (colunas prontas).** `time_constraint` (`FREE`, `FIXED_START`, `WINDOW`), `constraint_start` e `constraint_end` existem em `cart_items` e `activities`. Um CHECK rejeita combinações inválidas e janela menor que a duração (fluxo alternativo 1). O aviso de horário fora do funcionamento (fluxo alternativo 2) pode usar `place_opening_hours`.
+> **Situação no backend — Implementado.** [`PUT /trips/{id}/cart-items/{itemId}/time-constraint`](api/trips/update-cart-item-time-constraint.md) substitui a restrição do item por `FREE`, `FIXED_START` ou `WINDOW`, validando a combinação de horários, a precisão até microssegundos e o tamanho mínimo da janela em relação à duração (`400` em caso de erro, preservando a restrição anterior). Quando o local possui horários registrados em `place_opening_hours` e a restrição extrapola o funcionamento (inclusive intervalos que fecham após a meia-noite), a restrição é salva e a resposta inclui `OUTSIDE_OPENING_HOURS` em `warnings`. Ao agendar o item pelo salvamento manual, a atividade preserva a restrição.
 
 ### RF-11 — Gerar roteiro inteligente (viagem ou dia)
 
@@ -470,7 +470,9 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-06 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota de detalhe) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
 | RF-07 | `GET /trips/{id}/explore` | [Feed Explorar](api/trips/explore-trip.md) | `ExploreServiceTest`, `ExploreApiTest`, `ExternalPlaceClientTest` |
 | RF-08 | `POST /trips/{id}/cart-items` | [Incluir atração](api/trips/add-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `PlanningApiExceptionHandlerTest` |
-| RF-09–RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
+| RF-09 | `GET /trips/{id}/cart-items`, `PATCH`/`DELETE /trips/{id}/cart-items/{itemId}` | [Listar](api/trips/list-cart-items.md), [Editar](api/trips/update-cart-item.md), [Remover](api/trips/delete-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
+| RF-10 | `PUT /trips/{id}/cart-items/{itemId}/time-constraint` | [Restrição de horário](api/trips/update-cart-item-time-constraint.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
+| RF-11, RF-15–RF-16 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
 | RF-12, RF-13 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | `TripManagementPostgresIT`, `DatabaseMigrationIT` |
 | RF-14 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | `TripManagementPostgresIT` |
 

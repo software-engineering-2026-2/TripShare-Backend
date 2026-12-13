@@ -36,7 +36,10 @@ import org.springframework.transaction.TransactionStatus;
 import tools.jackson.databind.json.JsonMapper;
 import ufcg.software.engineering.trip.share.dto.AddCartItemRequest;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse.Warning;
+import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse.WarningCode;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemRequest;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemTimeConstraintRequest;
 import ufcg.software.engineering.trip.share.exceptions.CartItemException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
@@ -45,6 +48,7 @@ import ufcg.software.engineering.trip.share.models.CartItem;
 import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.ItineraryDay;
 import ufcg.software.engineering.trip.share.models.Place;
+import ufcg.software.engineering.trip.share.models.PlaceOpeningHours;
 import ufcg.software.engineering.trip.share.models.TimeConstraint;
 import ufcg.software.engineering.trip.share.models.TimeConstraintType;
 import ufcg.software.engineering.trip.share.models.Trip;
@@ -52,6 +56,7 @@ import ufcg.software.engineering.trip.share.models.User;
 import ufcg.software.engineering.trip.share.repository.ActivityRepository;
 import ufcg.software.engineering.trip.share.repository.CartItemRepository;
 import ufcg.software.engineering.trip.share.repository.ItineraryDayRepository;
+import ufcg.software.engineering.trip.share.repository.PlaceOpeningHoursRepository;
 import ufcg.software.engineering.trip.share.repository.PlaceRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -69,6 +74,7 @@ class TripCartServiceTest {
     @Mock private TripService trips;
     @Mock private ItineraryDayRepository days;
     @Mock private PlaceRepository places;
+    @Mock private PlaceOpeningHoursRepository openingHours;
     @Mock private CartItemRepository cart;
     @Mock private ActivityRepository activities;
     @Mock private ExternalPlaceClient provider;
@@ -82,7 +88,7 @@ class TripCartServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TripCartService(trips, days, places, cart, activities, provider,
+        service = new TripCartService(trips, days, places, openingHours, cart, activities, provider,
                 JsonMapper.builder().build(), transactions);
         trip = Trip.create(mock(User.class), "Viagem", null, DATE, DATE.plusDays(1));
         setField(trip, "id", TRIP_ID);
@@ -391,6 +397,195 @@ class TripCartServiceTest {
 
         verify(places).insertExternalPlace(SOURCE, EXTERNAL_ID, "Nome da fonte", "Descrição", null, null,
                 null, null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void listsEmptyCartAndPartitionsGlobalAndDayItemsOrderedByDate() {
+        when(cart.findByTripIdWithDayAndPlaceOrderByCreatedAtAscIdAsc(TRIP_ID)).thenReturn(List.of());
+        var empty = service.list(TRIP_ID, OWNER);
+        assertThat(empty.unallocatedCount()).isZero();
+        assertThat(empty.global()).isEmpty();
+        assertThat(empty.days()).isEmpty();
+
+        ItineraryDay secondDay = ItineraryDay.create(trip, DATE.plusDays(1));
+        setField(secondDay, "id", UUID.randomUUID());
+        CartItem manualGlobal = cartItem(null, null, "Mirante", 60,
+                new TimeConstraint(TimeConstraintType.WINDOW, LocalTime.of(17, 0), LocalTime.of(19, 0)));
+        CartItem dayTwoItem = cartItem(secondDay, place, "Dia 2", 45, TimeConstraint.free());
+        CartItem dayOneItem = cartItem(day, place, "Dia 1", 90, TimeConstraint.free());
+        when(cart.findByTripIdWithDayAndPlaceOrderByCreatedAtAscIdAsc(TRIP_ID))
+                .thenReturn(List.of(manualGlobal, dayTwoItem, dayOneItem));
+
+        var listed = service.list(TRIP_ID, OWNER);
+
+        assertThat(listed.unallocatedCount()).isEqualTo(3);
+        assertThat(listed.global()).hasSize(1);
+        assertThat(listed.global().get(0).placeId()).isNull();
+        assertThat(listed.global().get(0).timeConstraint()).isEqualTo(TimeConstraintType.WINDOW);
+        assertThat(listed.global().get(0).constraintStart()).isEqualTo(LocalTime.of(17, 0));
+        assertThat(listed.global().get(0).constraintEnd()).isEqualTo(LocalTime.of(19, 0));
+        assertThat(listed.days()).extracting(d -> d.date()).containsExactly(DATE, DATE.plusDays(1));
+        assertThat(listed.days().get(0).items()).extracting(i -> i.name()).containsExactly("Dia 1");
+        assertThat(listed.days().get(1).items()).extracting(i -> i.name()).containsExactly("Dia 2");
+    }
+
+    @Test
+    void updatesCartItemDayAndDurationUnderTripLock() {
+        lockTrip();
+        CartItem item = cartItem(null, place, "Museu", 60, TimeConstraint.free());
+        when(cart.findByTripIdAndId(TRIP_ID, ITEM_ID)).thenReturn(Optional.of(item));
+        when(days.findByTripIdAndId(TRIP_ID, DAY_ID)).thenReturn(Optional.of(day));
+        when(cart.save(item)).thenReturn(item);
+        when(cart.countByTripId(TRIP_ID)).thenReturn(2L);
+
+        var updated = service.update(TRIP_ID, ITEM_ID, new UpdateCartItemRequest(DAY_ID, 120), OWNER);
+
+        assertThat(updated.cartItem().dayId()).isEqualTo(DAY_ID);
+        assertThat(updated.cartItem().durationMinutes()).isEqualTo((short) 120);
+        assertThat(updated.unallocatedCount()).isEqualTo(2);
+        assertThat(trip.getItineraryRevision()).isZero();
+    }
+
+    @Test
+    void rejectsInvalidDurationAndDurationLongerThanExistingWindow() {
+        for (int bad : List.of(0, -10, 1441)) {
+            assertThat(assertThrows(CartItemException.class,
+                    () -> service.update(TRIP_ID, ITEM_ID, new UpdateCartItemRequest(null, bad), OWNER)).reason())
+                    .isEqualTo(INVALID_REQUEST);
+        }
+        verifyNoInteractions(trips, cart, transactions);
+
+        lockTrip();
+        CartItem constrained = cartItem(day, place, "Museu", 60,
+                new TimeConstraint(TimeConstraintType.WINDOW, LocalTime.of(14, 0), LocalTime.of(15, 0)));
+        when(cart.findByTripIdAndId(TRIP_ID, ITEM_ID)).thenReturn(Optional.of(constrained));
+
+        var ex = assertThrows(CartItemException.class,
+                () -> service.update(TRIP_ID, ITEM_ID, new UpdateCartItemRequest(null, 61), OWNER));
+        assertThat(ex.reason()).isEqualTo(INVALID_REQUEST);
+        assertThat(constrained.getDurationMinutes()).isEqualTo((short) 60);
+        verify(cart, never()).save(any());
+    }
+
+    @Test
+    void deletesCartItemUnderTripLockAndReturnsNotFoundWhenMissing() {
+        lockTrip();
+        CartItem item = cartItem(null, place, "Museu", 60, TimeConstraint.free());
+        when(cart.findByTripIdAndId(TRIP_ID, ITEM_ID)).thenReturn(Optional.of(item), Optional.empty());
+
+        service.delete(TRIP_ID, ITEM_ID, OWNER);
+        verify(cart).delete(item);
+
+        var missing = assertThrows(CartItemException.class, () -> service.delete(TRIP_ID, ITEM_ID, OWNER));
+        assertThat(missing.reason()).isEqualTo(RESOURCE_NOT_FOUND);
+    }
+
+    @Test
+    void rejectsInvalidTimeConstraintCombinationsBeforeOpeningTransaction() {
+        var invalid = List.of(
+                new UpdateCartItemTimeConstraintRequest(null, null, null),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FREE, LocalTime.of(9, 0), null),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FREE, null, LocalTime.of(10, 0)),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, null, null),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, LocalTime.of(9, 0), LocalTime.of(10, 0)),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(9, 0), null),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, null, LocalTime.of(10, 0)),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(10, 0), LocalTime.of(10, 0)),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(11, 0), LocalTime.of(10, 0)),
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, LocalTime.of(10, 0, 0, 1), null));
+
+        for (var request : invalid) {
+            assertThat(assertThrows(CartItemException.class,
+                    () -> service.updateTimeConstraint(TRIP_ID, ITEM_ID, request, OWNER)).reason())
+                    .isEqualTo(INVALID_REQUEST);
+        }
+        verifyNoInteractions(trips, cart, openingHours, transactions);
+    }
+
+    @Test
+    void acceptsWindowEqualToDurationAndRejectsOneMinuteShorter() {
+        lockTrip();
+        CartItem item = cartItem(day, place, "Museu", 60, TimeConstraint.free());
+        when(cart.findByTripIdAndId(TRIP_ID, ITEM_ID)).thenReturn(Optional.of(item));
+        when(cart.save(item)).thenReturn(item);
+        when(openingHours.findByPlaceIdOrderByWeekdayAscOpensAtAsc(PLACE_ID)).thenReturn(List.of());
+
+        var shorter = assertThrows(CartItemException.class, () -> service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(14, 0), LocalTime.of(14, 59)),
+                OWNER));
+        assertThat(shorter.reason()).isEqualTo(INVALID_REQUEST);
+        assertThat(item.getTimeConstraint().type()).isEqualTo(TimeConstraintType.FREE);
+
+        var exact = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(14, 0), LocalTime.of(15, 0)),
+                OWNER);
+        assertThat(exact.cartItem().timeConstraint()).isEqualTo(TimeConstraintType.WINDOW);
+        assertThat(exact.cartItem().constraintStart()).isEqualTo(LocalTime.of(14, 0));
+        assertThat(exact.cartItem().constraintEnd()).isEqualTo(LocalTime.of(15, 0));
+        assertThat(exact.warnings()).isEmpty();
+    }
+
+    @Test
+    void checksOpeningHoursForDayGlobalAndAfterMidnightIntervals() {
+        lockTrip();
+        // DATE = 2030-01-10 is Thursday (weekday 4)
+        CartItem item = cartItem(day, place, "Bar", 60, TimeConstraint.free());
+        when(cart.findByTripIdAndId(TRIP_ID, ITEM_ID)).thenReturn(Optional.of(item));
+        when(cart.save(item)).thenReturn(item);
+        PlaceOpeningHours thursdayNight = openingHour((short) 4, LocalTime.of(18, 0), LocalTime.of(2, 0));
+        when(openingHours.findByPlaceIdOrderByWeekdayAscOpensAtAsc(PLACE_ID)).thenReturn(List.of(thursdayNight));
+
+        var outside = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, LocalTime.of(10, 0), null), OWNER);
+        assertThat(outside.warnings()).containsExactly(WarningCode.OUTSIDE_OPENING_HOURS);
+        assertThat(outside.cartItem().timeConstraint()).isEqualTo(TimeConstraintType.FIXED_START);
+
+        var insideLate = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, LocalTime.of(23, 30), null), OWNER);
+        assertThat(insideLate.warnings()).isEmpty();
+
+        // Friday (weekday 5) early morning carryover from Thursday 18:00-02:00
+        ItineraryDay friday = ItineraryDay.create(trip, DATE.plusDays(1));
+        setField(friday, "id", UUID.randomUUID());
+        item.assignDay(friday);
+        var carryover = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FIXED_START, LocalTime.of(0, 30), null), OWNER);
+        assertThat(carryover.warnings()).isEmpty();
+
+        // Global item checks across all trip days (Thu + Fri)
+        item.assignDay(null);
+        when(days.findByTripIdOrderByDayAsc(TRIP_ID)).thenReturn(List.of(day, friday));
+        var globalFits = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(17, 0), LocalTime.of(19, 30)), OWNER);
+        assertThat(globalFits.warnings()).isEmpty();
+
+        var globalMisses = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(10, 0), LocalTime.of(12, 0)), OWNER);
+        assertThat(globalMisses.warnings()).containsExactly(WarningCode.OUTSIDE_OPENING_HOURS);
+
+        // Resetting to FREE clears times and never warns
+        var reset = service.updateTimeConstraint(TRIP_ID, ITEM_ID,
+                new UpdateCartItemTimeConstraintRequest(TimeConstraintType.FREE, null, null), OWNER);
+        assertThat(reset.cartItem().timeConstraint()).isEqualTo(TimeConstraintType.FREE);
+        assertThat(reset.cartItem().constraintStart()).isNull();
+        assertThat(reset.cartItem().constraintEnd()).isNull();
+        assertThat(reset.warnings()).isEmpty();
+    }
+
+    private CartItem cartItem(ItineraryDay assignedDay, Place itemPlace, String name, int duration,
+                              TimeConstraint constraint) {
+        var details = new Activity.Details(itemPlace, name, null, null, null, (short) duration, null, false, constraint);
+        CartItem item = CartItem.create(trip, assignedDay, details);
+        setField(item, "id", ITEM_ID);
+        return item;
+    }
+
+    private PlaceOpeningHours openingHour(short weekday, LocalTime opensAt, LocalTime closesAt) {
+        PlaceOpeningHours hours = mock(PlaceOpeningHours.class);
+        when(hours.getWeekday()).thenReturn(weekday);
+        when(hours.getOpensAt()).thenReturn(opensAt);
+        when(hours.getClosesAt()).thenReturn(closesAt);
+        return hours;
     }
 
     private void loadCatalog() {

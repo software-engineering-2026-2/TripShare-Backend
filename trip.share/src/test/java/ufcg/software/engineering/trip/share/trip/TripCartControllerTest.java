@@ -2,15 +2,21 @@ package ufcg.software.engineering.trip.share.trip;
 
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +32,13 @@ import ufcg.software.engineering.trip.share.controller.TripCartController;
 import ufcg.software.engineering.trip.share.dto.AddCartItemRequest;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionResponse;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionResponse.CartEntry;
+import ufcg.software.engineering.trip.share.dto.CartItemResponse;
+import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse;
+import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse.WarningCode;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryResponse;
+import ufcg.software.engineering.trip.share.dto.TripCartResponse;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemRequest;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemTimeConstraintRequest;
 import ufcg.software.engineering.trip.share.exceptions.ApiExceptionHandler;
 import ufcg.software.engineering.trip.share.models.TimeConstraintType;
 import ufcg.software.engineering.trip.share.service.AuthenticatedUser;
@@ -61,7 +73,7 @@ class TripCartControllerTest {
     void createsGlobalCartEntryWithDocumentedJsonFields() throws Exception {
         var request = new AddCartItemRequest(PLACE_ID, null, null, 60, null, null, null);
         var entry = new CartEntry(ITEM_ID, null, PLACE_ID, "Museu", null, null, null, (short) 60,
-                TimeConstraintType.FREE);
+                TimeConstraintType.FREE, null, null);
         when(service.add(TRIP_ID, request, OWNER)).thenReturn(new CartItemAdditionResponse(entry, null, null, 2));
 
         mvc.perform(post(PATH, TRIP_ID).contentType(MediaType.APPLICATION_JSON)
@@ -113,5 +125,72 @@ class TripCartControllerTest {
                 .andExpect(jsonPath("$.revision").value(1))
                 .andExpect(jsonPath("$.unallocatedCount").value(2))
                 .andExpect(jsonPath("$.cartItem").doesNotHaveJsonPath());
+    }
+
+    @Test
+    void listsCartItemsWithGlobalAndDaysSections() throws Exception {
+        var globalEntry = new CartEntry(ITEM_ID, null, null, "Mirante", null, null, null, (short) 60,
+                TimeConstraintType.WINDOW, LocalTime.of(17, 0), LocalTime.of(19, 0));
+        var dayEntry = new CartEntry(UUID.randomUUID(), DAY_ID, PLACE_ID, "Museu", null, null, null, (short) 90,
+                TimeConstraintType.FREE, null, null);
+        when(service.list(TRIP_ID, OWNER)).thenReturn(new TripCartResponse(2, List.of(globalEntry),
+                List.of(new TripCartResponse.DayCart(DAY_ID, LocalDate.of(2030, 1, 13), List.of(dayEntry)))));
+
+        mvc.perform(get(PATH, TRIP_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.unallocatedCount").value(2))
+                .andExpect(jsonPath("$.global[0].id").value(ITEM_ID.toString()))
+                .andExpect(jsonPath("$.global[0].placeId").value(nullValue()))
+                .andExpect(jsonPath("$.global[0].timeConstraint").value("WINDOW"))
+                .andExpect(jsonPath("$.global[0].constraintStart").value("17:00:00"))
+                .andExpect(jsonPath("$.global[0].constraintEnd").value("19:00:00"))
+                .andExpect(jsonPath("$.days[0].dayId").value(DAY_ID.toString()))
+                .andExpect(jsonPath("$.days[0].date").value("2030-01-13"))
+                .andExpect(jsonPath("$.days[0].items[0].name").value("Museu"));
+    }
+
+    @Test
+    void updatesCartItemAndRejectsNonIntegerDuration() throws Exception {
+        var entry = new CartEntry(ITEM_ID, DAY_ID, PLACE_ID, "Museu", null, null, null, (short) 90,
+                TimeConstraintType.FREE, null, null);
+        when(service.update(TRIP_ID, ITEM_ID, new UpdateCartItemRequest(DAY_ID, 90), OWNER))
+                .thenReturn(new CartItemResponse(entry, 2));
+
+        mvc.perform(patch(PATH + "/{itemId}", TRIP_ID, ITEM_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"dayId\":\"" + DAY_ID + "\",\"durationMinutes\":90}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cartItem.dayId").value(DAY_ID.toString()))
+                .andExpect(jsonPath("$.cartItem.durationMinutes").value(90))
+                .andExpect(jsonPath("$.unallocatedCount").value(2));
+
+        mvc.perform(patch(PATH + "/{itemId}", TRIP_ID, ITEM_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"durationMinutes\":\"90\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid request body"));
+    }
+
+    @Test
+    void deletesCartItemWithNoContent() throws Exception {
+        mvc.perform(delete(PATH + "/{itemId}", TRIP_ID, ITEM_ID))
+                .andExpect(status().isNoContent());
+        verify(service).delete(TRIP_ID, ITEM_ID, OWNER);
+    }
+
+    @Test
+    void updatesTimeConstraintAndReturnsWarnings() throws Exception {
+        var request = new UpdateCartItemTimeConstraintRequest(TimeConstraintType.WINDOW, LocalTime.of(14, 0),
+                LocalTime.of(17, 0));
+        var entry = new CartEntry(ITEM_ID, DAY_ID, PLACE_ID, "Museu", null, null, null, (short) 60,
+                TimeConstraintType.WINDOW, LocalTime.of(14, 0), LocalTime.of(17, 0));
+        when(service.updateTimeConstraint(TRIP_ID, ITEM_ID, request, OWNER))
+                .thenReturn(new CartItemTimeConstraintResponse(entry, List.of(WarningCode.OUTSIDE_OPENING_HOURS)));
+
+        mvc.perform(put(PATH + "/{itemId}/time-constraint", TRIP_ID, ITEM_ID).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"type\":\"WINDOW\",\"start\":\"14:00\",\"end\":\"17:00\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cartItem.timeConstraint").value("WINDOW"))
+                .andExpect(jsonPath("$.cartItem.constraintStart").value("14:00:00"))
+                .andExpect(jsonPath("$.cartItem.constraintEnd").value("17:00:00"))
+                .andExpect(jsonPath("$.warnings[0]").value("OUTSIDE_OPENING_HOURS"));
     }
 }

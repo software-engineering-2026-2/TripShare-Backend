@@ -14,21 +14,32 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.json.JsonMapper;
 import ufcg.software.engineering.trip.share.dto.AddCartItemRequest;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse.Warning;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionResponse;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionResponse.CartEntry;
+import ufcg.software.engineering.trip.share.dto.CartItemResponse;
+import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse;
+import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse.WarningCode;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryResponse;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData;
+import ufcg.software.engineering.trip.share.dto.TripCartResponse;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemRequest;
+import ufcg.software.engineering.trip.share.dto.UpdateCartItemTimeConstraintRequest;
 import ufcg.software.engineering.trip.share.exceptions.CartItemException;
 import ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException;
 import ufcg.software.engineering.trip.share.models.Activity;
@@ -36,11 +47,14 @@ import ufcg.software.engineering.trip.share.models.CartItem;
 import ufcg.software.engineering.trip.share.models.Destination;
 import ufcg.software.engineering.trip.share.models.ItineraryDay;
 import ufcg.software.engineering.trip.share.models.Place;
+import ufcg.software.engineering.trip.share.models.PlaceOpeningHours;
 import ufcg.software.engineering.trip.share.models.TimeConstraint;
+import ufcg.software.engineering.trip.share.models.TimeConstraintType;
 import ufcg.software.engineering.trip.share.models.Trip;
 import ufcg.software.engineering.trip.share.repository.ActivityRepository;
 import ufcg.software.engineering.trip.share.repository.CartItemRepository;
 import ufcg.software.engineering.trip.share.repository.ItineraryDayRepository;
+import ufcg.software.engineering.trip.share.repository.PlaceOpeningHoursRepository;
 import ufcg.software.engineering.trip.share.repository.PlaceRepository;
 import ufcg.software.engineering.trip.share.service.utils.ItineraryTiming;
 import ufcg.software.engineering.trip.share.service.utils.PlanningConfirmation;
@@ -48,12 +62,17 @@ import ufcg.software.engineering.trip.share.service.utils.PlanningConfirmation;
 @Service
 public class TripCartService {
     private static final int MAX_ITEM_NAME_LENGTH = 160;
+    private static final long MINUTE_NANOS = 60_000_000_000L;
+    private static final long DAY_NANOS = 24 * 60 * MINUTE_NANOS;
     private static final Comparator<Activity> ACTIVITY_ORDER = Comparator.comparing(Activity::getStartsAt)
             .thenComparingInt(Activity::getPosition).thenComparing(Activity::getId);
+    private static final Comparator<ItineraryDay> DAY_ORDER = Comparator.comparing(ItineraryDay::getDay)
+            .thenComparing(ItineraryDay::getId);
 
     private final TripService trips;
     private final ItineraryDayRepository days;
     private final PlaceRepository places;
+    private final PlaceOpeningHoursRepository openingHours;
     private final CartItemRepository cart;
     private final ActivityRepository activities;
     private final ExternalPlaceClient externalPlaces;
@@ -61,11 +80,13 @@ public class TripCartService {
     private final TransactionTemplate writeTransaction;
 
     public TripCartService(TripService trips, ItineraryDayRepository days, PlaceRepository places,
-                           CartItemRepository cart, ActivityRepository activities, ExternalPlaceClient externalPlaces,
+                           PlaceOpeningHoursRepository openingHours, CartItemRepository cart,
+                           ActivityRepository activities, ExternalPlaceClient externalPlaces,
                            JsonMapper jsonMapper, PlatformTransactionManager transactionManager) {
         this.trips = trips;
         this.days = days;
         this.places = places;
+        this.openingHours = openingHours;
         this.cart = cart;
         this.activities = activities;
         this.externalPlaces = externalPlaces;
@@ -74,10 +95,140 @@ public class TripCartService {
         this.writeTransaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public TripCartResponse list(UUID tripId, AuthenticatedUser identity) {
+        trips.ownedTrip(tripId, identity);
+        List<CartItem> items = cart.findByTripIdWithDayAndPlaceOrderByCreatedAtAscIdAsc(tripId);
+        List<CartEntry> global = new ArrayList<>();
+        Map<ItineraryDay, List<CartEntry>> byDay = new TreeMap<>(DAY_ORDER);
+        for (CartItem item : items) {
+            CartEntry entry = CartEntry.from(item);
+            if (item.getItineraryDay() == null) {
+                global.add(entry);
+            } else {
+                byDay.computeIfAbsent(item.getItineraryDay(), ignored -> new ArrayList<>()).add(entry);
+            }
+        }
+        List<TripCartResponse.DayCart> dayCarts = byDay.entrySet().stream()
+                .map(entry -> new TripCartResponse.DayCart(entry.getKey().getId(), entry.getKey().getDay(),
+                        List.copyOf(entry.getValue())))
+                .toList();
+        return new TripCartResponse(items.size(), List.copyOf(global), dayCarts);
+    }
+
     public CartItemAdditionResponse add(UUID tripId, AddCartItemRequest request, AuthenticatedUser identity) {
         validate(request);
         ExternalPlaceData external = request.placeId() == null ? fetchIfMissing(tripId, request, identity) : null;
         return writeTransaction.execute(status -> addUnderLock(tripId, request, identity, external));
+    }
+
+    public CartItemResponse update(UUID tripId, UUID itemId, UpdateCartItemRequest request,
+                                   AuthenticatedUser identity) {
+        if (request.durationMinutes() != null) {
+            validateDuration(request.durationMinutes());
+        }
+        return writeTransaction.execute(status -> updateUnderLock(tripId, itemId, request, identity));
+    }
+
+    public void delete(UUID tripId, UUID itemId, AuthenticatedUser identity) {
+        writeTransaction.executeWithoutResult(status -> {
+            trips.ownedTripForUpdate(tripId, identity);
+            CartItem item = findCartItem(tripId, itemId);
+            cart.delete(item);
+        });
+    }
+
+    public CartItemTimeConstraintResponse updateTimeConstraint(UUID tripId, UUID itemId,
+                                                               UpdateCartItemTimeConstraintRequest request,
+                                                               AuthenticatedUser identity) {
+        TimeConstraint constraint = validateAndBuildConstraint(request);
+        return writeTransaction.execute(status -> updateTimeConstraintUnderLock(tripId, itemId, constraint, identity));
+    }
+
+    private CartItemResponse updateUnderLock(UUID tripId, UUID itemId, UpdateCartItemRequest request,
+                                             AuthenticatedUser identity) {
+        trips.ownedTripForUpdate(tripId, identity);
+        CartItem item = findCartItem(tripId, itemId);
+        if (request.dayId() != null) {
+            item.assignDay(findDay(tripId, request.dayId()));
+        }
+        if (request.durationMinutes() != null) {
+            validateConstraintWindow(item.getTimeConstraint(), request.durationMinutes());
+            item.updateDuration(request.durationMinutes().shortValue());
+        }
+        CartItem saved = cart.save(item);
+        return new CartItemResponse(CartEntry.from(saved), cart.countByTripId(tripId));
+    }
+
+    private CartItemTimeConstraintResponse updateTimeConstraintUnderLock(UUID tripId, UUID itemId,
+                                                                         TimeConstraint constraint,
+                                                                         AuthenticatedUser identity) {
+        trips.ownedTripForUpdate(tripId, identity);
+        CartItem item = findCartItem(tripId, itemId);
+        validateConstraintWindow(constraint, item.getDurationMinutes());
+        item.updateTimeConstraint(constraint);
+        CartItem saved = cart.save(item);
+        List<WarningCode> warnings = checkOpeningHours(tripId, saved);
+        return new CartItemTimeConstraintResponse(CartEntry.from(saved), warnings);
+    }
+
+    private List<WarningCode> checkOpeningHours(UUID tripId, CartItem item) {
+        TimeConstraint constraint = item.getTimeConstraint();
+        if (constraint.type() == TimeConstraintType.FREE || item.getPlace() == null) {
+            return List.of();
+        }
+        List<PlaceOpeningHours> hours = openingHours.findByPlaceIdOrderByWeekdayAscOpensAtAsc(item.getPlace().getId());
+        if (hours.isEmpty()) {
+            return List.of();
+        }
+        Set<Integer> weekdays = item.getItineraryDay() != null
+                ? Set.of(item.getItineraryDay().getDay().getDayOfWeek().getValue())
+                : days.findByTripIdOrderByDayAsc(tripId).stream()
+                        .map(day -> day.getDay().getDayOfWeek().getValue())
+                        .collect(Collectors.toSet());
+        if (weekdays.isEmpty()) {
+            return List.of();
+        }
+        long durationNanos = item.getDurationMinutes() * MINUTE_NANOS;
+        boolean fitsAnyDay = weekdays.stream()
+                .anyMatch(weekday -> fitsOpeningHoursOnWeekday(constraint, durationNanos, weekday, hours));
+        return fitsAnyDay ? List.of() : List.of(WarningCode.OUTSIDE_OPENING_HOURS);
+    }
+
+    private static boolean fitsOpeningHoursOnWeekday(TimeConstraint constraint, long durationNanos,
+                                                     int weekday, List<PlaceOpeningHours> hours) {
+        int previousWeekday = weekday == 1 ? 7 : weekday - 1;
+        for (PlaceOpeningHours interval : hours) {
+            int intervalDay = interval.getWeekday();
+            LocalTime opensAt = interval.getOpensAt();
+            LocalTime closesAt = interval.getClosesAt();
+            boolean crossesMidnight = !closesAt.isAfter(opensAt);
+            if (intervalDay == weekday) {
+                long openStart = opensAt.toNanoOfDay();
+                long openEnd = crossesMidnight ? closesAt.toNanoOfDay() + DAY_NANOS : closesAt.toNanoOfDay();
+                if (fitsInterval(constraint, durationNanos, openStart, openEnd)) {
+                    return true;
+                }
+            }
+            if (intervalDay == previousWeekday && closesAt.isBefore(opensAt)) {
+                if (fitsInterval(constraint, durationNanos, 0L, closesAt.toNanoOfDay())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean fitsInterval(TimeConstraint constraint, long durationNanos, long openStart, long openEnd) {
+        if (constraint.type() == TimeConstraintType.FIXED_START) {
+            long visitStart = constraint.start().toNanoOfDay();
+            return visitStart >= openStart && visitStart + durationNanos <= openEnd;
+        }
+        long winStart = constraint.start().toNanoOfDay();
+        long winEnd = constraint.end().toNanoOfDay();
+        long overlapStart = Math.max(winStart, openStart);
+        long overlapEnd = Math.min(winEnd, openEnd);
+        return overlapEnd - overlapStart >= durationNanos;
     }
 
     private ExternalPlaceData fetchIfMissing(UUID tripId, AddCartItemRequest request, AuthenticatedUser identity) {
@@ -209,10 +360,13 @@ public class TripCartService {
                 .orElseThrow(() -> new CartItemException(RESOURCE_NOT_FOUND, "Day not found in this trip"));
     }
 
+    private CartItem findCartItem(UUID tripId, UUID itemId) {
+        return cart.findByTripIdAndId(tripId, itemId)
+                .orElseThrow(() -> new CartItemException(RESOURCE_NOT_FOUND, "Cart item not found"));
+    }
+
     private static void validate(AddCartItemRequest request) {
-        if (request.durationMinutes() == null || request.durationMinutes() < 1 || request.durationMinutes() > 1440) {
-            throw new CartItemException(INVALID_REQUEST, "Duration must be from 1 to 1440 minutes");
-        }
+        validateDuration(request.durationMinutes());
         if (request.placeId() == null ? !ExternalPlaceData.SOURCE.equals(request.source())
                 || request.externalId() == null || request.externalId().isBlank()
                 : request.source() != null || request.externalId() != null) {
@@ -224,6 +378,55 @@ public class TripCartService {
             }
             if (!ItineraryTiming.hasMicrosecondPrecision(request.startsAt())) {
                 throw new CartItemException(INVALID_REQUEST, "Times must have at most six fractional digits");
+            }
+        }
+    }
+
+    private static void validateDuration(Integer durationMinutes) {
+        if (durationMinutes == null || durationMinutes < 1 || durationMinutes > 1440) {
+            throw new CartItemException(INVALID_REQUEST, "Duration must be from 1 to 1440 minutes");
+        }
+    }
+
+    private static TimeConstraint validateAndBuildConstraint(UpdateCartItemTimeConstraintRequest request) {
+        if (request.type() == null) {
+            throw new CartItemException(INVALID_REQUEST, "Time constraint type is required");
+        }
+        LocalTime start = request.start();
+        LocalTime end = request.end();
+        if ((start != null && !ItineraryTiming.hasMicrosecondPrecision(start))
+                || (end != null && !ItineraryTiming.hasMicrosecondPrecision(end))) {
+            throw new CartItemException(INVALID_REQUEST, "Times must have at most six fractional digits");
+        }
+        switch (request.type()) {
+            case FREE -> {
+                if (start != null || end != null) {
+                    throw new CartItemException(INVALID_REQUEST,
+                            "Free time constraint must not define start or end times");
+                }
+            }
+            case FIXED_START -> {
+                if (start == null || end != null) {
+                    throw new CartItemException(INVALID_REQUEST,
+                            "Fixed start constraint requires start and no end time");
+                }
+            }
+            case WINDOW -> {
+                if (start == null || end == null || !end.isAfter(start)) {
+                    throw new CartItemException(INVALID_REQUEST,
+                            "Window constraint requires start and end times with end after start");
+                }
+            }
+        }
+        return new TimeConstraint(request.type(), start, end);
+    }
+
+    private static void validateConstraintWindow(TimeConstraint constraint, int durationMinutes) {
+        if (constraint.type() == TimeConstraintType.WINDOW) {
+            long windowNanos = constraint.end().toNanoOfDay() - constraint.start().toNanoOfDay();
+            if (windowNanos < durationMinutes * MINUTE_NANOS) {
+                throw new CartItemException(INVALID_REQUEST,
+                        "Constraint window must be at least as long as duration");
             }
         }
     }
