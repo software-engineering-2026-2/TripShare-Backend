@@ -59,7 +59,8 @@ public class UserApiTest {
     private ResultActions register() throws Exception {
         return request("register", """
                 {"uuid":"firebase-uid","username":"traveler","name":"Test User",
-                 "phone":"+5583999999999","bio":"Traveler","hometown":"Campina Grande"}
+                 "phone":"+5583999999999","bio":"Traveler","hometown":"Campina Grande",
+                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                 """);
     }
 
@@ -70,7 +71,8 @@ public class UserApiTest {
     private ResultActions registerOther() throws Exception {
         return mvc.perform(post("/auth/register").header("Authorization", "Bearer other-token")
                 .contentType(MediaType.APPLICATION_JSON).content("""
-                    {"uuid":"other-uid","username":"other","name":"Other User"}
+                    {"uuid":"other-uid","username":"other","name":"Other User",
+                     "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                     """));
     }
 

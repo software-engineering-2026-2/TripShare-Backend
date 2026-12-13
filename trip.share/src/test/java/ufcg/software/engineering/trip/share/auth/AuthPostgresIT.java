@@ -65,7 +65,8 @@ class AuthPostgresIT {
     private int register(String token, String uid, String username) throws Exception {
         return mvc.perform(post("/auth/register").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"uuid\":\"" + uid + "\",\"username\":\"" + username + "\",\"name\":\"Test\"}"))
+                .content("{\"uuid\":\"" + uid + "\",\"username\":\"" + username + "\",\"name\":\"Test\""
+                        + ",\"termsOfUseVersion\":\"1.0\",\"privacyPolicyVersion\":\"1.0\"}"))
                 .andReturn().getResponse().getStatus();
     }
 
@@ -97,12 +98,29 @@ class AuthPostgresIT {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM auth", Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users u JOIN auth a ON a.id = u.auth_id", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM terms_acceptances", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void register_acceptanceInsertFailure_shouldRollBackProfileAndOtherAcceptance() throws Exception {
+        when(tokenService.validate("one")).thenReturn(new AuthenticatedUser("uid-one", "one@example.invalid"));
+        // The first acceptance is valid; the constraint makes only the second one fail.
+        jdbc.execute("ALTER TABLE terms_acceptances ADD CONSTRAINT test_reject_privacy CHECK (document <> 'PRIVACY_POLICY')");
+        try {
+            assertThat(register("one", "uid-one", "traveler")).isEqualTo(500);
+        } finally {
+            jdbc.execute("ALTER TABLE terms_acceptances DROP CONSTRAINT test_reject_privacy");
+        }
+        for (String table : List.of("auth", "users", "terms_acceptances")) {
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table, Integer.class)).as(table).isZero();
+        }
+        assertThat(register("one", "uid-one", "traveler")).isEqualTo(201);
     }
 
     @Test
     void register_userInsertFailure_shouldRollBackAuthInsert() {
         // Bypass HTTP validation to exercise transaction rollback after auth has been persisted.
-        var request = new RegisterRequest("uid-one", "x".repeat(51), "Test", null, null, null);
+        var request = new RegisterRequest("uid-one", "x".repeat(51), "Test", null, null, null, "1.0", "1.0");
         assertThatThrownBy(() -> service.register(request, new AuthenticatedUser("uid-one", "one@example.invalid")))
                 .isInstanceOf(DataIntegrityViolationException.class);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM auth", Integer.class)).isZero();
@@ -118,5 +136,9 @@ class AuthPostgresIT {
                 .andReturn().getResponse();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("\"uuid\":\"firebase-uid\"", "\"username\":\"traveler\"");
+        assertThat(jdbc.queryForList("""
+                SELECT t.document || ':' || t.version FROM terms_acceptances t JOIN users u ON u.id = t.user_id
+                WHERE u.username = 'traveler' AND t.accepted_at BETWEEN now() - interval '1 minute' AND now() + interval '1 minute'
+                """, String.class)).containsExactlyInAnyOrder("TERMS_OF_USE:1.0", "PRIVACY_POLICY:1.0");
     }
 }

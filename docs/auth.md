@@ -33,9 +33,9 @@ Código HTTP	Quando ocorre
 ## Fluxo de cadastro
 
 1. O frontend cria a credencial no Firebase (conta Google ou e-mail e senha) e obtém o ID token e o UID.
-2. O frontend chama `POST /auth/register` com o token no cabeçalho `Authorization` e, no corpo, `uuid`, `username`, `name` e, opcionalmente, `phone`, `bio` e `hometown`.
-3. O filtro valida o token, como no login. `AuthService.register(...)` confere se o `uuid` do corpo é igual ao UID do token, exige um e-mail válido **no token** e recusa UID, e-mail ou username já cadastrados (`409`).
-4. Na mesma transação, o serviço grava `auth` (UID) e `users` (perfil com o e-mail do token, `role = USER` e `status = ACTIVE`) e responde `201 Created` com o perfil. `email`, `role` e `status` enviados pelo cliente são ignorados.
+2. O frontend chama `POST /auth/register` com o token no cabeçalho `Authorization` e, no corpo, `uuid`, `username`, `name`, `termsOfUseVersion`, `privacyPolicyVersion` e, opcionalmente, `phone`, `bio` e `hometown`.
+3. O filtro valida o token, como no login. `AuthService.register(...)` confere se o `uuid` do corpo é igual ao UID do token, exige um e-mail válido **no token**, confere as versões aceitas dos termos (`400`) e recusa UID, e-mail ou username já cadastrados (`409`).
+4. Na mesma transação, o serviço grava `auth` (UID), `users` (perfil com o e-mail do token, `role = USER` e `status = ACTIVE`) e os dois aceites em `terms_acceptances` e responde `201 Created` com o perfil. `email`, `role` e `status` enviados pelo cliente são ignorados.
 
 Um usuário autenticado no Firebase sem perfil recebe `404` no login. O frontend deve então levá-lo à conclusão do cadastro (fluxo alternativo 3 do RF-02). Logout e redefinição de senha são feitos pelo Firebase no frontend; o backend não guarda sessão.
 

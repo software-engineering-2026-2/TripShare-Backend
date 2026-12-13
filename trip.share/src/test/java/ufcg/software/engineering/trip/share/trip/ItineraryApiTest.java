@@ -59,7 +59,8 @@ class ItineraryApiTest {
         mvc.perform(post("/auth/register").header("Authorization", "Bearer " + uid)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"uuid":"%s","username":"%s","name":"Traveler"}
+                                {"uuid":"%s","username":"%s","name":"Traveler",
+                                 "termsOfUseVersion":"1.0","privacyPolicyVersion":"1.0"}
                                 """.formatted(uid, uid)))
                 .andExpect(status().isCreated());
     }
