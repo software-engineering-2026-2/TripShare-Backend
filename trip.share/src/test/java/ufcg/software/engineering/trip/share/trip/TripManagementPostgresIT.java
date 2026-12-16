@@ -170,6 +170,51 @@ class TripManagementPostgresIT {
     }
 
     @Test
+    void dayDetail_returnsTimelineAndMapDataInVisitOrder() throws Exception {
+        UUID day = dayId("2030-01-12");
+        UUID place = UUID.fromString("30000000-0000-0000-0000-000000000003");
+        jdbc.update("UPDATE places SET latitude=-7.25, longitude=-35.75 WHERE id=?", place);
+        // The write API rejects duplicate positions, but existing rows may have them.
+        jdbc.update("""
+                INSERT INTO activities (id, itinerary_day_id, place_id, name, starts_at, duration_minutes,
+                                        position, latitude, longitude)
+                VALUES ('70000000-0000-0000-0000-000000000007', ?, NULL, 'Passeio noturno', '23:30', 75, 0, NULL, NULL),
+                       ('70000000-0000-0000-0000-000000000004', ?, ?, 'Ponto manual', '10:00', 60, 9, -8.25, -36.75),
+                       ('70000000-0000-0000-0000-000000000006', ?, NULL, 'Sem localização', '10:00', 30, 2, NULL, NULL),
+                       ('70000000-0000-0000-0000-000000000005', ?, ?, 'Ponto do catálogo', '10:00', 45, 2, NULL, NULL)
+                """, day, day, place, day, day, place);
+
+        String detailPath = PATH + "/days/" + day;
+        mvc.perform(get(detailPath).header("Authorization", "Bearer other"))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(detailPath).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.day.activities[*].id").value(contains(
+                        "70000000-0000-0000-0000-000000000005", "70000000-0000-0000-0000-000000000006",
+                        "70000000-0000-0000-0000-000000000004", "70000000-0000-0000-0000-000000000007")))
+                .andExpect(jsonPath("$.day.activities[*].position").value(contains(2, 2, 9, 0)))
+                .andExpect(jsonPath("$.day.activities[0].startsAt").value("10:00:00"))
+                .andExpect(jsonPath("$.day.activities[0].durationMinutes").value(45))
+                .andExpect(jsonPath("$.day.activities[0].endsAt").value("2030-01-12T10:45:00"))
+                .andExpect(jsonPath("$.day.activities[0].latitude").value(-7.25))
+                .andExpect(jsonPath("$.day.activities[0].longitude").value(-35.75))
+                .andExpect(jsonPath("$.day.activities[0].locationPending").value(false))
+                .andExpect(jsonPath("$.day.activities[1].latitude").value(nullValue()))
+                .andExpect(jsonPath("$.day.activities[1].longitude").value(nullValue()))
+                .andExpect(jsonPath("$.day.activities[1].locationPending").value(true))
+                .andExpect(jsonPath("$.day.activities[2].latitude").value(-8.25))
+                .andExpect(jsonPath("$.day.activities[2].longitude").value(-36.75))
+                .andExpect(jsonPath("$.day.activities[2].locationPending").value(false))
+                .andExpect(jsonPath("$.day.activities[3].startsAt").value("23:30:00"))
+                .andExpect(jsonPath("$.day.activities[3].durationMinutes").value(75))
+                .andExpect(jsonPath("$.day.activities[3].endsAt").value("2030-01-13T00:45:00"));
+
+        mvc.perform(get(PATH + "/days/" + dayId("2030-01-14")).header("Authorization", "Bearer owner"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.day.activities.length()").value(0));
+    }
+
+    @Test
     void smartGeneration_confirmsReplacementAndPreservesUnscheduledItems() throws Exception {
         UUID day = dayId("2030-01-12");
         String generate = PATH + "/days/" + day + "/generate";

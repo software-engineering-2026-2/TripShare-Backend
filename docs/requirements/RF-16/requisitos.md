@@ -1,6 +1,6 @@
 # Plano de implementação — RF-16: timeline e modos de visualização
 
-**Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
+**Estado:** plano original de referência. O comportamento entregue está no [contrato da API](../../api/days/get-day.md).
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`.
 
 [Requisito oficial](../../especificacao-do-projeto.md#rf-16--visualizar-roteiro-em-timeline-e-alternar-modos-de-visualização)

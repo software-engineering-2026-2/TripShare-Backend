@@ -33,7 +33,7 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 | `PATCH` | `/trips/{id}/itineraries/{itineraryId}` | Editar parada preservando o roteiro diário. | RF-05 | [Editar itinerário](itineraries/update-itinerary.md) | `updateItinerary` |
 | `DELETE` | `/trips/{id}/itineraries/{itineraryId}` | Excluir parada com `confirm=true`. | RF-05 | [Excluir itinerário](itineraries/delete-itinerary.md) | `deleteItinerary` |
 | `GET` | `/trips/{id}/days` | Listar os dias da viagem e a revisão atual. | RF-14 | [Listar dias](days/list-days.md) | `listTripDays` |
-| `GET` | `/trips/{id}/days/{dayId}` | Consultar o roteiro de um dia. | RF-14, RF-15 | [Consultar roteiro](days/get-day.md) | `getTripDay` |
+| `GET` | `/trips/{id}/days/{dayId}` | Consultar o roteiro de um dia. | RF-14, RF-15, RF-16, RF-17 | [Consultar roteiro](days/get-day.md) | `getTripDay` |
 | `PUT` | `/trips/{id}/days` | Salvar alterações no roteiro manual. | RF-14, RF-15 | [Salvar roteiro](days/save-days.md) | `saveTripDays` |
 | `POST` | `/trips/{id}/days/{dayId}/generate` | Gerar o roteiro de um dia. | RF-13 | [Gerar dia](days/generate-day.md) | `generateTripDay` |
 | `POST` | `/trips/{id}/generate` | Distribuir o carrinho global e gerar os dias afetados. | RF-13 | [Gerar viagem](trips/generate-trip.md) | `generateTripItinerary` |

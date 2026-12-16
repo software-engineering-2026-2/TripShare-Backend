@@ -685,7 +685,8 @@ paths:
     get:
       tags: [Roteiros diários]
       operationId: getTripDay
-      summary: Consulta o roteiro de um dia.
+      summary: Consulta o roteiro de um dia para planejamento, timeline e mapa.
+      description: Atividades ordenadas por início, posição e ID. Dia sem roteiro retorna lista vazia.
       externalDocs:
         description: Comportamento e regras da operação.
         url: api/days/get-day.md
@@ -2125,13 +2126,13 @@ components:
         placeId: {type: string, format: uuid, nullable: true}
         name: {type: string}
         description: {type: string, nullable: true}
-        latitude: {type: number, nullable: true}
-        longitude: {type: number, nullable: true}
+        latitude: {type: number, nullable: true, description: Coordenada própria da atividade ou coordenada do local associado.}
+        longitude: {type: number, nullable: true, description: Coordenada própria da atividade ou coordenada do local associado.}
         startsAt: {type: string, example: '09:30:00'}
-        endsAt: {type: string, example: '2027-01-10T10:30:00'}
+        endsAt: {type: string, description: Instante civil calculado a partir do início e da duração. A data pode ser a do dia seguinte., example: '2027-01-10T10:30:00'}
         durationMinutes: {type: integer, minimum: 1, maximum: 1440}
         position: {type: integer, minimum: 0}
-        locationPending: {type: boolean}
+        locationPending: {type: boolean, description: Indica ausência de coordenadas para o mapa.}
         travelMinutes: {type: integer, nullable: true, minimum: 0}
         estimatePending: {type: boolean}
         timeConstraint: {type: string, enum: [FREE, FIXED_START, WINDOW]}

@@ -103,8 +103,8 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-13 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Implementado |
 | RF-14 | Gerar roteiro manualmente | Essencial | Implementado |
 | RF-15 | Gerenciar e salvar atividades do roteiro | Essencial | Implementado |
-| RF-16 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Parcial |
-| RF-17 | Visualizar roteiro no mapa | Essencial | Não implementado |
+| RF-16 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Implementado |
+| RF-17 | Visualizar roteiro no mapa | Essencial | Implementado |
 
 A migration `V2` já criou o armazenamento de RF-01 (aceite de termos), RF-04 (destino), RF-08/RF-09 (detalhes e horários de locais, interesses) e RF-10–RF-15 (carrinho, restrições, janela diária, duração e estimativas das atividades), além das tabelas opcionais `interests`/`trip_interests` (fora do escopo do Plano B). A situação acima mede **rotas**: com tabela pronta e sem API, o RF continua "Não implementado". Detalhes em [database.md](database.md).
 
@@ -413,7 +413,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, dia sem atividades: informar e orientar a geração inteligente (RF-13) ou a montagem manual (RF-14).
   2. Passo 3, mapa indisponível: manter a timeline e permitir nova tentativa.
 
-> **Situação no backend — Parcial.** A apresentação é do frontend. O [detalhe do dia](api/days/get-day.md) devolve as atividades em ordem de horário, com duração e término calculado.
+> **Situação no backend — Implementado.** O [detalhe do dia](api/days/get-day.md) fornece atividades ordenadas com início, duração e término. O modo Planejamento usa também a [lista de não alocados](api/trips/list-cart-items.md). Agrupamento por turno, alternância e seleção são feitos no frontend.
 
 ### RF-17 — Visualizar roteiro no mapa
 
@@ -433,7 +433,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, ponto sem coordenadas: mantê-lo na lista e informar que não foi localizado.
   2. Passo 2, mapa indisponível: manter a consulta textual e permitir nova tentativa.
 
-> **Situação no backend — Não implementado.** O modelo já permite obter as coordenadas da atividade ou, na falta delas, do local do catálogo (consulta de referência em [database.md](database.md#consultas-de-referência)). Não há rota.
+> **Situação no backend — Implementado.** O [detalhe do dia](api/days/get-day.md) fornece os pontos em ordem de visita. Coordenadas próprias têm precedência e, na ausência delas, a API usa as do catálogo. Atividades sem localização permanecem na lista com `locationPending`. O frontend escolhe o mapa e liga os pontos localizados do dia em linha reta.
 
 ## 9. Matriz de rastreabilidade
 
@@ -451,7 +451,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-12 | `PUT /trips/{id}/cart-items/{itemId}/time-constraint` | [Restrição de horário](api/trips/update-cart-item-time-constraint.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
 | RF-13 | `POST /trips/{id}/days/{dayId}/generate`, `POST /trips/{id}/generate` | [Gerar dia](api/days/generate-day.md), [Gerar viagem](api/trips/generate-trip.md) | `SmartItineraryPlannerTest`, `TripManagementPostgresIT` |
 | RF-14, RF-15 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | `TripManagementPostgresIT`, `DatabaseMigrationIT` |
-| RF-16 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | `TripManagementPostgresIT` |
+| RF-16, RF-17 | `GET /trips/{id}/days/{dayId}`, `GET /trips/{id}/cart-items` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md), [Não alocados](api/trips/list-cart-items.md) | `TripManagementPostgresIT`, `TripCartPostgresIT` |
 
 ## 10. Regras de negócio
 
@@ -485,7 +485,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 | Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
 | Q-08 | **Resolvida.** O catálogo tem prioridade. A referência externa usa Foursquare no acesso atual; o nível 1–4 representa apenas uma faixa relativa quando disponível. | RF-08 |
-| Q-09 | **Resolvida para o backend.** Estimativas usam distância em linha reta com velocidade configurável. | RF-13, RF-17 |
+| Q-09 | **Resolvida para o backend.** Estimativas usam distância em linha reta com velocidade configurável. O frontend escolhe o provedor de mapas e desenha os segmentos entre pontos do dia. | RF-13, RF-17 |
 | Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
 | Q-11 | As definições dos RNFs não estão no repositório. | Todos |
 
