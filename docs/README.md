@@ -16,7 +16,7 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 | [Plano dos RFs essenciais parciais](requirements/essential-rfs-implementation-plan.md) | Proposta de implementação de RF-01, RF-02, RF-04 e RF-08: decisões pendentes, contratos, tarefas e critérios de aceite por PR. | Antes de implementar um desses RFs. As decisões listadas ainda precisam de aprovação. |
 | [Plano do RF-01](requirements/RF-01/requisitos.md) | Proposta de implementação do RF-01 (aceite dos termos): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-01. |
 | [Plano do RF-04](requirements/RF-04/requisitos.md) | Proposta de implementação do RF-04 (destino da viagem): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-04. |
-| [Plano do RF-08](requirements/RF-08/requisitos.md) | Proposta de implementação do RF-08 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-08. |
+| [Plano do RF-08](requirements/RF-08/requisitos.md) | Plano original do RF-08 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao consultar o histórico de planejamento. |
 | [Plano do RF-11](requirements/RF-11/requisitos.md) | Proposta de implementação do RF-11 (itens não alocados): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-11. |
 | [Plano do RF-12](requirements/RF-12/requisitos.md) | Proposta de implementação do RF-12 (restrições de horário): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-12. |
 | [Plano do RF-13](requirements/RF-13/requisitos.md) | Proposta de implementação do RF-13 (roteiro inteligente): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-13. |

@@ -95,7 +95,7 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-03 | Visualizar e editar perfil do usuário | Importante | Implementado |
 | RF-04 | Cadastrar e consultar viagens | Essencial | Implementado |
 | RF-05 | Editar ou excluir viagem | Essencial | Implementado |
-| RF-08 | Consultar detalhes de locais e atividades | Essencial | Parcial |
+| RF-08 | Consultar detalhes de locais e atividades | Essencial | Implementado |
 | RF-09 | Visualizar Feed Explorar | Essencial | Implementado |
 | RF-10 | Adicionar atração ao carrinho | Essencial | Implementado |
 | RF-11 | Gerenciar itens não alocados | Essencial | Implementado |
@@ -254,11 +254,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 2, local removido do catálogo: informar indisponibilidade. Atividades já salvas conservam nome e observações, sinalizando dados não verificados.
   2. Passo 3, sem descrição, coordenadas, horários ou custos: indicar "Não informado". Falha no mapa mantém os detalhes textuais.
 
-> **Situação no backend — Parcial**
-> - Rota: [`GET /trips/{id}/places`](api/trips/list-trip-places.md) lista, paginados, os locais do catálogo `places` usados pelas atividades de uma viagem do proprietário (nome, descrição, endereço, região, país, coordenadas; campos ausentes vêm `null`).
-> - Infraestrutura sem rota: `ExternalPlaceClient` consulta o Foursquare Places (`places/{id}` e `places/search`) com cache em memória. O RF-09 usa a busca no feed. A API de detalhe continua pendente.
-> - Banco (V2): `places` ganhou categoria, interesse, bairro, foto, duração estimada e nível de preço (nulo = "Não informado"); `place_opening_hours` guarda os horários por dia da semana.
-> - Lacunas: não há rota de detalhe de um local, e `GET /trips/{id}/places` ainda não devolve esses campos, os horários nem a origem do dado (`source`, `external_id`, `source_url`). Excluir um local preserva nome e coordenadas das atividades (`place_id` passa a `NULL`).
+> **Situação no backend — Implementado.** O [detalhe do catálogo](api/places/get-place.md) consulta locais por UUID. O [detalhe externo](api/places/get-external-place.md) consulta primeiro o catálogo e depois o Foursquare para referências do Feed Explorar, sem cadastrar durante a consulta. A [listagem de locais usados na viagem](api/trips/list-trip-places.md) inclui metadados do catálogo. Informações ausentes são nulas e horários por tipo são sinalizados como estimados.
 
 ### RF-09 — Visualizar Feed Explorar
 
@@ -448,7 +444,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-03 | `PATCH /users/me`, `GET /users/{id}` | [update-my-profile](api/users/update-my-profile.md), [get-public-profile](api/users/get-public-profile.md) | `UserApiTest`, `UserProfileApiTest` |
 | RF-04 | `GET /destinations`, `POST /destinations`, `POST /trips`, `GET /trips`, `GET /trips/{id}`, `POST`/`GET /trips/{id}/itineraries`, `GET /trips/{id}/itineraries/{itineraryId}` | [search-destinations](api/destinations/search-destinations.md), [create-destination](api/destinations/create-destination.md), [create-trip](api/trips/create-trip.md), [list-trips](api/trips/list-trips.md), [get-trip](api/trips/get-trip.md), [itinerários](api/README.md) | `DestinationPostgresIT`, `DestinationClientTest`, `SearchCacheTest`, `TripApiTest`, `TripQueryApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT` |
 | RF-05 | `PATCH /trips/{id}`, `GET /trips/{id}/delete-preview`, `DELETE /trips/{id}`, `PATCH`/`DELETE /trips/{id}/itineraries/{itineraryId}` | [update-trip](api/trips/update-trip.md), [preview-trip-deletion](api/trips/preview-trip-deletion.md), [delete-trip](api/trips/delete-trip.md), [itinerários](api/README.md) | `TripApiTest`, `TripServiceTest`, `ItineraryApiTest`, `TripManagementPostgresIT`, `ItineraryManagementPostgresIT`, `DatabaseMigrationIT` |
-| RF-08 | `GET /trips/{id}/places`; `ExternalPlaceClient` (sem rota de detalhe) | [list-trip-places](api/trips/list-trip-places.md) | `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest` |
+| RF-08 | `GET /trips/{id}/places`, `GET /places/{placeId}`, `GET /places/external/{source}/{externalId}` | [Locais](api/README.md) | `PlaceDetailsApiTest`, `TripPlacesApiTest`, `PlaceRepositoryPostgresIT`, `ExternalPlaceClientTest`, `DestinationPostgresIT` |
 | RF-09 | `GET /trips/{id}/explore` | [Feed Explorar](api/trips/explore-trip.md) | `ExploreServiceTest`, `ExploreApiTest`, `ExternalPlaceClientTest` |
 | RF-10 | `POST /trips/{id}/cart-items` | [Incluir atração](api/trips/add-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `PlanningApiExceptionHandlerTest` |
 | RF-11 | `GET /trips/{id}/cart-items`, `PATCH`/`DELETE /trips/{id}/cart-items/{itemId}` | [Listar](api/trips/list-cart-items.md), [Editar](api/trips/update-cart-item.md), [Remover](api/trips/delete-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
@@ -488,7 +484,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 | Q-01 | **Resolvida.** Como o destino da viagem se relaciona com as paradas (`itineraries`)? O destino é opcional, fica em `trips.destination_id` e não cria uma parada. | RF-04 |
 | Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
-| Q-08 | Qual será a fonte do detalhe? O nível de preço 1–4 basta para "custos"? | RF-08 |
+| Q-08 | **Resolvida.** O catálogo tem prioridade. A referência externa usa Foursquare no acesso atual; o nível 1–4 representa apenas uma faixa relativa quando disponível. | RF-08 |
 | Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-13) e mapa (RF-17)? | RF-13, RF-17 |
 | Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
 | Q-11 | As definições dos RNFs não estão no repositório. | Todos |

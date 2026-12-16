@@ -1,5 +1,6 @@
 package ufcg.software.engineering.trip.share.trip;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -118,7 +119,9 @@ class TripPlacesApiTest {
         Place rich = savePlace("Alpha Museum");
         jdbc.update("""
                 UPDATE places SET description = ?, address = ?, region = ?, country_code = ?,
-                    latitude = ?, longitude = ?
+                    latitude = ?, longitude = ?, source = 'FOURSQUARE', external_id = 'museum-id',
+                    category = 'Museum', neighborhood = 'Centro', photo_url = 'https://example.invalid/museum.jpg',
+                    price_level = 3, estimated_duration_minutes = 45
                 WHERE id = ?
                 """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
                 new BigDecimal("12.345678"), new BigDecimal("-54.123456"), rich.getId());
@@ -137,8 +140,19 @@ class TripPlacesApiTest {
                 .andExpect(jsonPath("$.content[0].countryCode").value("BR"))
                 .andExpect(jsonPath("$.content[0].latitude").value(12.345678))
                 .andExpect(jsonPath("$.content[0].longitude").value(-54.123456))
+                .andExpect(jsonPath("$.content[0].source").value("FOURSQUARE"))
+                .andExpect(jsonPath("$.content[0].externalId").value("museum-id"))
+                .andExpect(jsonPath("$.content[0].category").value("Museum"))
+                .andExpect(jsonPath("$.content[0].neighborhood").value("Centro"))
+                .andExpect(jsonPath("$.content[0].photoUrl").value("https://example.invalid/museum.jpg"))
+                .andExpect(jsonPath("$.content[0].priceLevel").value(3))
+                .andExpect(jsonPath("$.content[0].estimatedDurationMinutes").value(45))
+                .andExpect(jsonPath("$.content[0].openingHours").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.content[1].id").value(sparse.getId().toString()))
                 .andExpect(jsonPath("$.content[1].address").isEmpty())
+                .andExpect(jsonPath("$.content[1].source").value("DEMO"))
+                .andExpect(jsonPath("$.content[1].externalId").value(nullValue()))
+                .andExpect(jsonPath("$.content[1].priceLevel").value(nullValue()))
                 .andExpect(jsonPath("$.content[1].latitude").isEmpty())
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(20))

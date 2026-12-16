@@ -8,14 +8,11 @@ import static ufcg.software.engineering.trip.share.exceptions.CartItemException.
 import static ufcg.software.engineering.trip.share.exceptions.ExternalPlaceException.Reason.SOURCE_UNAVAILABLE;
 import static ufcg.software.engineering.trip.share.service.utils.ItineraryTiming.endNanos;
 
-import java.math.BigDecimal;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -37,6 +34,7 @@ import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse;
 import ufcg.software.engineering.trip.share.dto.CartItemTimeConstraintResponse.WarningCode;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryResponse;
 import ufcg.software.engineering.trip.share.dto.ExternalPlaceData;
+import ufcg.software.engineering.trip.share.dto.ExternalPlaceDetails;
 import ufcg.software.engineering.trip.share.dto.TripCartResponse;
 import ufcg.software.engineering.trip.share.dto.UpdateCartItemRequest;
 import ufcg.software.engineering.trip.share.dto.UpdateCartItemTimeConstraintRequest;
@@ -327,30 +325,11 @@ public class TripCartService {
     }
 
     private Place importPlace(ExternalPlaceData place, Destination destination) {
-        var location = place.location();
-        String country = countryCode(location == null ? null : location.country());
-        BigDecimal latitude = place.latitude();
-        BigDecimal longitude = place.longitude();
-        if (latitude == null || longitude == null || latitude.abs().compareTo(BigDecimal.valueOf(90)) > 0
-                || longitude.abs().compareTo(BigDecimal.valueOf(180)) > 0) {
-            latitude = null;
-            longitude = null;
-        }
-        String address = location == null ? null : location.formattedAddress();
-        if (location != null && (address == null || address.isBlank())) {
-            address = location.address();
-        }
-        List<String> neighborhoods = location == null ? null : location.neighborhood();
-        String neighborhood = neighborhoods == null ? null : neighborhoods.stream().filter(Objects::nonNull)
-                .filter(value -> !value.isBlank()).findFirst().orElse(null);
-        String category = place.categories() == null ? null : place.categories().stream().filter(Objects::nonNull)
-                .map(ExternalPlaceData.Category::name).filter(Objects::nonNull).findFirst().orElse(null);
-        String photo = place.photos() == null ? null : place.photos().stream().filter(Objects::nonNull)
-                .map(ExternalPlaceData.Photo::url).filter(Objects::nonNull).findFirst().orElse(null);
-        Short price = place.price() == null || place.price() < 1 || place.price() > 4 ? null : place.price().shortValue();
-        places.insertExternalPlace(place.source(), place.externalId(), place.name().strip(), place.description(), address,
-                location == null ? null : location.region(), country, latitude, longitude, place.sourceUrl(), category,
-                neighborhood, photo, price, destination == null ? null : destination.getId());
+        ExternalPlaceDetails detail = ExternalPlaceDetails.from(place);
+        places.insertExternalPlace(detail.source(), detail.externalId(), detail.name(), detail.description(),
+                detail.address(), detail.region(), detail.countryCode(), detail.latitude(), detail.longitude(),
+                detail.sourceUrl(), detail.category(), detail.neighborhood(), detail.photoUrl(), detail.priceLevel(),
+                destination == null ? null : destination.getId());
         // A concurrent import can win the unique key. Read its committed row in a new statement.
         return places.findBySourceAndExternalId(place.source(), place.externalId()).orElseThrow(TripCartService::placeNotFound);
     }
@@ -429,11 +408,6 @@ public class TripCartService {
                         "Constraint window must be at least as long as duration");
             }
         }
-    }
-
-    private static String countryCode(String country) {
-        String normalized = country == null ? "" : country.strip().toUpperCase(Locale.ROOT);
-        return normalized.matches("[A-Z]{2}") ? normalized : null;
     }
 
     private static String snapshotName(String placeName) {

@@ -1,6 +1,6 @@
 # Referência das rotas
 
-Este diretório documenta as vinte e quatro operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), destinos (`DestinationController`), viagens (`TripController`), paradas (`ItineraryController`), roteiros diários, Feed Explorar e inclusão no carrinho. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql`, `V4__separate_destinations_from_places.sql` e `V5__add_countries_and_manual_destinations.sql`), nas quais a viagem tem período obrigatório, paradas e um roteiro por data.
+Este diretório documenta as 30 operações HTTP implementadas pelo backend: cadastro e login (`AuthController`), perfis (`UserController`), destinos (`DestinationController`), viagens (`TripController`), paradas (`ItineraryController`), roteiros diários, Feed Explorar, carrinho e detalhe de locais. Comece pela página da operação para integrar, testar ou modificar uma rota. As regras descritas correspondem ao código e às migrations atuais (`V1__create_schema.sql`, `V2__model_planning_requirements.sql`, `V3__move_itinerary_days_to_trips.sql`, `V4__separate_destinations_from_places.sql` e `V5__add_countries_and_manual_destinations.sql`), nas quais a viagem tem período obrigatório, paradas e um roteiro por data.
 
 Para entender **para que serve** cada rota no produto, consulte o RF correspondente na [especificação](../especificacao-do-projeto.md). A coluna RF abaixo usa os identificadores oficiais do Plano B (`RF-01`–`RF-05`, `RF-08`–`RF-17`).
 
@@ -25,6 +25,8 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 | `DELETE` | `/trips/{id}/cart-items/{itemId}` | Remover item não alocado do carrinho. | RF-11 | [Remover item do carrinho](trips/delete-cart-item.md) | `deleteTripCartItem` |
 | `PUT` | `/trips/{id}/cart-items/{itemId}/time-constraint` | Definir ou substituir a restrição de horário de um item do carrinho. | RF-12 | [Definir restrição de horário](trips/update-cart-item-time-constraint.md) | `updateTripCartItemTimeConstraint` |
 | `GET` | `/trips/{id}/places` | Listar os lugares do catálogo usados pelas atividades. | RF-08 | [Listar lugares](trips/list-trip-places.md) | `getTripPlaces` |
+| `GET` | `/places/{placeId}` | Consultar detalhes no catálogo. | RF-08 | [Detalhar local](places/get-place.md) | `getPlace` |
+| `GET` | `/places/external/{source}/{externalId}` | Consultar detalhes por referência do Feed Explorar. | RF-08 | [Detalhar local externo](places/get-external-place.md) | `getExternalPlace` |
 | `POST` | `/trips/{id}/itineraries` | Criar uma parada manual, com local opcional. | RF-04 | [Criar itinerário](itineraries/create-itinerary.md) | `createItinerary` |
 | `GET` | `/trips/{id}/itineraries` | Listar paradas da viagem com paginação. | RF-04 | [Listar itinerários](itineraries/list-itineraries.md) | `listItineraries` |
 | `GET` | `/trips/{id}/itineraries/{itineraryId}` | Consultar uma parada vinculada à viagem. | RF-04 | [Consultar itinerário](itineraries/get-itinerary.md) | `getItinerary` |
@@ -37,12 +39,11 @@ Para entender **para que serve** cada rota no produto, consulte o RF corresponde
 
 Os itinerários representam as paradas da viagem. Cada dia pertence diretamente à viagem e tem seu próprio roteiro.
 
-**Ainda sem rota dedicada:** Detalhes de locais externos (RF-08), geração inteligente (RF-13) e mapa (RF-17). Veja a situação de cada RF na [especificação](../especificacao-do-projeto.md#7-quadro-resumo).
 
 ## Como consultar
 
 - [Convenções](conventions.md): autenticação, formatos, paginação, erros compartilhados e preparação dos exemplos.
-- [OpenAPI](../openapi.yaml): contrato estruturado de entradas, saídas e exemplos das vinte e quatro operações. Os `operationId` identificam as operações no contrato e não precisam coincidir com o nome do método Java.
+- [OpenAPI](../openapi.yaml): contrato estruturado de entradas, saídas e exemplos das 30 operações. Os `operationId` identificam as operações no contrato e não precisam coincidir com o nome do método Java.
 - [Autenticação](../auth.md): fluxo Firebase + Spring Security, comum a todas as rotas.
 - [Guia do banco](../database.md) e [dicionário](../database-dictionary.md): modelo `trips → itinerary_days → activities`, regras de período e cascatas. A fonte de verdade é a [migration](../../trip.share/src/main/resources/db/migration).
 
@@ -61,8 +62,8 @@ Documente o comportamento implementado separadamente de limitações e propostas
 Execute a partir de `trip.share/`, com Java 17 e as dependências Maven disponíveis:
 
 ```bash
-./mvnw -Dtest=AuthApiTest,UserApiTest,UserProfileApiTest,TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,ItineraryApiTest,ExploreApiTest,ExploreServiceTest,ExternalPlaceClientTest,TripCartControllerTest,TripCartServiceTest,DestinationClientTest,SearchCacheTest,PlanningApiExceptionHandlerTest,PlaceTypeTest test
-./mvnw -Pdatabase-it -Dit.test=AuthPostgresIT,TripManagementPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT,DestinationPostgresIT,DatabaseMigrationIT verify
+./mvnw -Dtest=AuthApiTest,UserApiTest,UserProfileApiTest,TripApiTest,TripQueryApiTest,TripServiceTest,TripPlacesApiTest,PlaceDetailsApiTest,ItineraryApiTest,ExploreApiTest,ExploreServiceTest,ExternalPlaceClientTest,TripCartControllerTest,TripCartServiceTest,DestinationClientTest,SearchCacheTest,PlanningApiExceptionHandlerTest,PlaceTypeTest test
+./mvnw -Pdatabase-it -Dit.test=AuthPostgresIT,TripManagementPostgresIT,TripCartPostgresIT,ItineraryManagementPostgresIT,PlaceRepositoryPostgresIT,DestinationPostgresIT,DatabaseMigrationIT verify
 ```
 
-O segundo comando usa Docker/Testcontainers e PostgreSQL para verificar as migrations, cascatas, triggers e transações. As rotas de roteiros diários (`/trips/{id}/days`) são exercitadas somente por `TripManagementPostgresIT`, e as de destinos (`/destinations`), por `DestinationPostgresIT`; portanto, exigem esse comando. Os testes com H2 não substituem essa cobertura. Esses testes não validam automaticamente o OpenAPI; ao editar a documentação, verifique também a sintaxe, os `$ref`, os exemplos e os links locais.
+O segundo comando usa Docker/Testcontainers e PostgreSQL para verificar as migrations, cascatas, triggers e transações. `TripManagementPostgresIT` cobre a consulta de dias. `DestinationPostgresIT` cobre os destinos e o fluxo de detalhe externo, inclusão no carrinho e consulta do local persistido. Os testes com H2 não substituem essa cobertura. Esses testes não validam automaticamente o OpenAPI; ao editar a documentação, verifique também a sintaxe, os `$ref`, os exemplos e os links locais.

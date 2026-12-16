@@ -13,11 +13,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -39,11 +41,15 @@ public class ExternalPlaceClient {
     private static final String DEFAULT_KEY_PATH = "file:../.secrets/foursquare.txt";
     private static final String ROOT_KEY_PATH = "file:./.secrets/foursquare.txt";
 
+    static final int DETAIL_CACHE_CAPACITY = 1024;
+    static final Duration DETAIL_CACHE_TTL = Duration.ofMinutes(15);
+
     private final long timeoutTime;
     private final String apikey;
     private final HttpClient client;
     private final JsonMapper jsonMapper;
-    private final Map<String, Optional<ExternalPlaceData>> cache = new ConcurrentHashMap<>();
+    private final LongSupplier nanoTime;
+    private final Map<String, CachedDetail> detailCache = new LinkedHashMap<>(16, 0.75f, true);
     private final Map<ExternalPlaceSearchQuery, List<ExternalPlaceData>> searchCache = new ConcurrentHashMap<>();
 
     @Autowired
@@ -62,6 +68,12 @@ public class ExternalPlaceClient {
     }
 
     public ExternalPlaceClient(String apikey, long timeoutTime, HttpClient client, JsonMapper jsonMapper) {
+        this(apikey, timeoutTime, client, jsonMapper, System::nanoTime);
+    }
+
+    ExternalPlaceClient(String apikey, long timeoutTime, HttpClient client, JsonMapper jsonMapper,
+                        LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
         this.apikey = apikey == null ? "" : apikey.trim();
         this.timeoutTime = Math.max(1, timeoutTime);
         this.client = Objects.requireNonNull(client, "client must not be null");
@@ -85,7 +97,24 @@ public class ExternalPlaceClient {
 
     public Optional<ExternalPlaceData> findByExternalId(String externalId) {
         Objects.requireNonNull(externalId, "externalId must not be null");
-        return cache.computeIfAbsent(externalId, this::fetchByExternalId);
+        synchronized (detailCache) {
+            CachedDetail cached = detailCache.get(externalId);
+            if (cached != null) {
+                if (nanoTime.getAsLong() - cached.cachedAtNanos() < DETAIL_CACHE_TTL.toNanos()) {
+                    return cached.result();
+                }
+                detailCache.remove(externalId);
+            }
+        }
+
+        Optional<ExternalPlaceData> result = fetchByExternalId(externalId);
+        synchronized (detailCache) {
+            detailCache.put(externalId, new CachedDetail(result, nanoTime.getAsLong()));
+            if (detailCache.size() > DETAIL_CACHE_CAPACITY) {
+                detailCache.remove(detailCache.keySet().iterator().next());
+            }
+        }
+        return result;
     }
 
     public List<ExternalPlaceData> searchPlaces(ExternalPlaceSearchQuery searchQuery) {
@@ -105,7 +134,8 @@ public class ExternalPlaceClient {
             return switch (response.statusCode()) {
                 case 200 -> {
                     ExternalPlaceData place = jsonMapper.readValue(response.body(), ExternalPlaceData.class);
-                    if (place == null) {
+                    if (place == null || !externalId.equals(place.externalId())
+                            || place.name() == null || place.name().isBlank()) {
                         throw new ExternalPlaceException(SOURCE_UNAVAILABLE);
                     }
                     yield Optional.of(place);
@@ -181,6 +211,9 @@ public class ExternalPlaceClient {
 
     private static String encode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
+    }
+
+    private record CachedDetail(Optional<ExternalPlaceData> result, long cachedAtNanos) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

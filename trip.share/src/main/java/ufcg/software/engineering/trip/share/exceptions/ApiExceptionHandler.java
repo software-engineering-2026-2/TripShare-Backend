@@ -35,6 +35,16 @@ public class ApiExceptionHandler {
         };
     }
 
+    @ExceptionHandler(PlaceDetailException.class)
+    public ResponseEntity<ErrorResponse> placeDetail(PlaceDetailException exception) {
+        return switch (exception.reason()) {
+            case INVALID_PLACE_ID -> error(HttpStatus.BAD_REQUEST, "Invalid place ID");
+            case INVALID_SOURCE -> error(HttpStatus.BAD_REQUEST, "Unsupported place source");
+            case INVALID_EXTERNAL_ID -> error(HttpStatus.BAD_REQUEST, "Invalid external place ID");
+            case PLACE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Place not found");
+        };
+    }
+
     @ExceptionHandler(DestinationException.class)
     public ResponseEntity<ErrorResponse> destination(DestinationException exception) {
         return switch (exception.reason()) {
