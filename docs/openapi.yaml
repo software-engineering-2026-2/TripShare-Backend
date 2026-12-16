@@ -586,6 +586,7 @@ paths:
       tags: [Roteiros diários]
       operationId: generateTripItinerary
       summary: Distribui o carrinho e gera os roteiros afetados.
+      description: Quando uma visita com janela não encaixa, tenta realocar outra visita com janela no mesmo dia antes de sinalizar a violação.
       externalDocs: {description: Regras da operação, url: api/trips/generate-trip.md}
       parameters:
         - $ref: '#/components/parameters/tripId'
@@ -711,6 +712,7 @@ paths:
       tags: [Roteiros diários]
       operationId: generateTripDay
       summary: Gera o roteiro de um dia.
+      description: Quando uma visita com janela não encaixa, tenta realocar outra visita com janela antes de sinalizar a violação.
       externalDocs: {description: Regras da operação, url: api/days/generate-day.md}
       parameters:
         - $ref: '#/components/parameters/tripId'

@@ -64,6 +64,12 @@ public final class SmartItineraryPlanner {
                 remaining.remove(candidate);
             }
         }
+        for (Candidate candidate : windows) {
+            if (remaining.contains(candidate)
+                    && tryReorderingWindow(slots, candidate, dayStart, returnTime.toNanoOfDay(), speedKmh)) {
+                remaining.remove(candidate);
+            }
+        }
         for (Candidate candidate : fixed) {
             if (remaining.contains(candidate) && insertEarliest(slots, candidate, dayStart,
                     candidate.constraint().start().toNanoOfDay(), Long.MAX_VALUE, speedKmh)) {
@@ -86,6 +92,32 @@ public final class SmartItineraryPlanner {
             previous = slot;
         }
         return new Plan(List.copyOf(scheduled), List.copyOf(remaining));
+    }
+
+    private static boolean tryReorderingWindow(List<Slot> slots, Candidate candidate, long departure,
+                                               long returnTime, double speedKmh) {
+        for (int index = 0; index < slots.size(); index++) {
+            Candidate displaced = slots.get(index).candidate();
+            if (displaced.constraint().type() != TimeConstraintType.WINDOW) {
+                continue;
+            }
+            Slot previous = index == 0 ? null : slots.get(index - 1);
+            Slot next = index == slots.size() - 1 ? null : slots.get(index + 1);
+            Slot replacement = fitInGap(candidate, previous, next, departure, candidate.constraint().start().toNanoOfDay(),
+                    Math.min(returnTime, candidate.constraint().end().toNanoOfDay()), speedKmh);
+            if (replacement == null) {
+                continue;
+            }
+            List<Slot> reordered = new ArrayList<>(slots);
+            reordered.set(index, replacement);
+            if (insertEarliest(reordered, displaced, departure, displaced.constraint().start().toNanoOfDay(),
+                    Math.min(returnTime, displaced.constraint().end().toNanoOfDay()), speedKmh)) {
+                slots.clear();
+                slots.addAll(reordered);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static boolean insertEarliest(List<Slot> slots, Candidate candidate, long departure, long earliestStart,

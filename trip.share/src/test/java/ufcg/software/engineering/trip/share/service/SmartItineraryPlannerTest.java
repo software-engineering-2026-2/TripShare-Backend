@@ -64,6 +64,36 @@ class SmartItineraryPlannerTest {
     }
 
     @Test
+    void plan_withTwoWindowsAroundFixedVisit_shouldUseBothFeasibleWindows() {
+        Candidate anchor = visit(1, 60, fixed("09:00"), "0");
+        Candidate shortVisit = visit(2, 30, window("08:00", "10:30"), "0");
+        Candidate longVisit = visit(3, 60, window("08:00", "10:45"), "0");
+
+        Plan plan = plan(List.of(shortVisit, anchor, longVisit));
+
+        assertThat(plan.scheduled()).containsExactly(
+                scheduled(longVisit, "08:00", null, false, false, false),
+                scheduled(anchor, "09:00", (short) 0, false, false, false),
+                scheduled(shortVisit, "10:00", (short) 0, false, false, false));
+        assertThat(plan.unscheduled()).isEmpty();
+    }
+
+    @Test
+    void plan_whenReorderingWouldLeaveNoTravelTime_shouldKeepExistingSlotsAndWarn() {
+        Candidate anchor = visit(1, 60, fixed("09:00"), "0");
+        Candidate shortVisit = visit(2, 30, window("08:00", "10:30"), "0");
+        Candidate longVisit = visit(3, 60, window("08:00", "10:45"), "0.005");
+
+        Plan plan = plan(List.of(shortVisit, anchor, longVisit));
+
+        assertThat(plan.scheduled()).containsExactly(
+                scheduled(shortVisit, "08:00", null, false, false, false),
+                scheduled(anchor, "09:00", (short) 0, false, false, false),
+                scheduled(longVisit, "10:01", (short) 1, false, true, false));
+        assertThat(plan.unscheduled()).isEmpty();
+    }
+
+    @Test
     void plan_withConflictingRestrictions_shouldKeepVisitsWithViolationAlerts() {
         Candidate fixed = visit(1, 60, fixed("09:00"), "0");
         Candidate displaced = visit(2, 15, fixed("09:00"), "0");

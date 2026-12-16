@@ -80,7 +80,7 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. [Listagem](api/trips/list-cart-items.md), [edição](api/trips/update-cart-item.md) e [remoção](api/trips/delete-cart-item.md). |
 | Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. [API de restrição](api/trips/update-cart-item-time-constraint.md). |
 | Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Gerado por dia ou para a viagem, com alertas para restrições incompatíveis e estimativas pendentes. |
-| Roteiro manual | Roteiro montado pelo usuário, que define o horário e a ordem de cada atração. | Não implementado. |
+| Roteiro manual | Roteiro montado pelo usuário, que define o horário e a ordem de cada atração. | O proprietário pode [salvar o roteiro diário](api/days/save-days.md), definindo início, duração e ordem das atividades. |
 | Turno | Agrupamento visual por horário: Manhã, Tarde, Noite e Madrugada. | Responsabilidade do frontend. |
 | Preferências de viagem | Interesses opcionais da viagem: praias, trilhas, restaurantes, cafés, museus, pontos turísticos e vinícolas. | Tabela de referência `interests` e junção `trip_interests`. Sem API. |
 
@@ -355,7 +355,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, restrições incompatíveis ou tempo insuficiente: gerar mantendo a atividade e sinalizando o alerta, sem excluir itens nem exceder silenciosamente o retorno.
   2. Passo 3, deslocamento ou duração desconhecidos: marcar a estimativa como pendente e não afirmar que o dia foi validado. Falha que impeça a geração preserva o roteiro anterior.
 
-> **Situação no backend — Implementado.** As operações de [geração por dia](api/days/generate-day.md) e [por viagem](api/trips/generate-trip.md) planejam visitas a partir do carrinho. Usam distâncias em linha reta entre visitas, mantêm os itens inviáveis no carrinho e devolvem totais e alertas. A gravação é privada, editável e atômica, com verificação da revisão e confirmação dos dias já planejados.
+> **Situação no backend — Implementado.** As operações de [geração por dia](api/days/generate-day.md) e [por viagem](api/trips/generate-trip.md) planejam visitas a partir do carrinho. Usam distâncias em linha reta entre visitas, tentam realocar uma visita com janela quando outra não encaixa e devolvem totais e alertas. Os itens que ficam sem alocação permanecem no carrinho. A gravação é privada, editável e atômica, com verificação da revisão e confirmação dos dias já planejados.
 
 ### RF-14 — Gerar roteiro manualmente
 
