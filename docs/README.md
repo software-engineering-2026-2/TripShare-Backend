@@ -19,7 +19,7 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 | [Plano do RF-08](requirements/RF-08/requisitos.md) | Plano original do RF-08 (detalhes de locais): decisões, contrato, tarefas e critérios de aceite. | Ao consultar o histórico de planejamento. |
 | [Plano do RF-11](requirements/RF-11/requisitos.md) | Proposta de implementação do RF-11 (itens não alocados): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-11. |
 | [Plano do RF-12](requirements/RF-12/requisitos.md) | Proposta de implementação do RF-12 (restrições de horário): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-12. |
-| [Plano do RF-13](requirements/RF-13/requisitos.md) | Proposta de implementação do RF-13 (roteiro inteligente): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-13. |
+| [Plano do RF-13](requirements/RF-13/requisitos.md) | Plano original do RF-13 (roteiro inteligente): decisões, contrato, tarefas e critérios de aceite. | Ao consultar o histórico de planejamento. |
 | [Plano do RF-16](requirements/RF-16/requisitos.md) | Proposta de implementação do RF-16 (timeline e modos de visualização): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-16. |
 | [Plano do RF-17](requirements/RF-17/requisitos.md) | Proposta de implementação do RF-17 (roteiro no mapa): decisões, contrato, tarefas e critérios de aceite. | Ao implementar o RF-17. |
 

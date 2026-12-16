@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ufcg.software.engineering.trip.share.dto.GenerateItineraryResponse.ReplacementConflict;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryConflictResponse;
 import ufcg.software.engineering.trip.share.dto.ErrorResponse;
@@ -105,6 +106,12 @@ public class ApiExceptionHandler {
                     new DailyItineraryConflictResponse(409, exception.getMessage(), exception.revision(),
                             exception.confirmation(), exception.warnings()));
         };
+    }
+
+    @ExceptionHandler(ItineraryReplacementException.class)
+    public ResponseEntity<ReplacementConflict> itineraryReplacement(ItineraryReplacementException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ReplacementConflict(
+                409, exception.getMessage(), exception.revision(), exception.dates()));
     }
 
     @ExceptionHandler(PlannedDatesConflictException.class)

@@ -1,11 +1,15 @@
 package ufcg.software.engineering.trip.share.trip;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -166,6 +170,180 @@ class TripManagementPostgresIT {
     }
 
     @Test
+    void smartGeneration_confirmsReplacementAndPreservesUnscheduledItems() throws Exception {
+        UUID day = dayId("2030-01-12");
+        String generate = PATH + "/days/" + day + "/generate";
+        jdbc.update("DELETE FROM cart_items WHERE trip_id = ?", TRIP);
+        jdbc.update("DELETE FROM activities WHERE itinerary_day_id = ?", day);
+        jdbc.update("""
+                INSERT INTO activities(itinerary_day_id, name, starts_at, duration_minutes, position,
+                                       time_constraint, constraint_start, latitude, longitude)
+                VALUES (?, 'Existente', '23:00', 60, 0, 'FIXED_START', '23:00', -7.25, -35.75)
+                """, day);
+        jdbc.update("""
+                INSERT INTO cart_items(trip_id, itinerary_day_id, name, duration_minutes, time_constraint,
+                                       constraint_start)
+                VALUES (?, ?, 'Sem espaço', 60, 'FIXED_START', '23:30')
+                """, TRIP, day);
+
+        generate(generate, "other", """
+                {"revision":0}
+                """).andExpect(status().isForbidden());
+        generate(generate, "owner", """
+                {"revision":0,"departureTime":"23:00","returnTime":"20:00"}
+                """).andExpect(status().isBadRequest());
+        generate(generate, "owner", """
+                {"revision":0}
+                """).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.dates[0]").value("2030-01-12"));
+        generate(generate, "owner", """
+                {"revision":999,"confirmReplacement":true}
+                """).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.revision").value(0));
+
+        generate(generate, "owner", """
+                {"revision":0,"confirmReplacement":true}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(1))
+                .andExpect(jsonPath("$.days[0].activities.length()").value(1))
+                .andExpect(jsonPath("$.totals[0].visitMinutes").value(60))
+                .andExpect(jsonPath("$.alerts[*].code").value(contains("OUTSIDE_DAY_WINDOW", "NOT_SCHEDULED")));
+        assertThat(count("SELECT count(*) FROM cart_items WHERE trip_id=? AND itinerary_day_id=?", TRIP, day)).isOne();
+    }
+
+    @Test
+    void smartGeneration_savesConflictingFixedStartsAndAllowsManualConfirmation() throws Exception {
+        UUID day = dayId("2030-01-12");
+        jdbc.update("DELETE FROM cart_items WHERE trip_id = ?", TRIP);
+        jdbc.update("DELETE FROM activities WHERE itinerary_day_id = ?", day);
+        jdbc.update("""
+                INSERT INTO cart_items(trip_id, itinerary_day_id, name, duration_minutes, time_constraint,
+                                       constraint_start)
+                VALUES (?, ?, 'Primeira', 60, 'FIXED_START', '09:00'),
+                       (?, ?, 'Segunda', 60, 'FIXED_START', '09:00')
+                """, TRIP, day, TRIP, day);
+
+        String generated = generate(PATH + "/days/" + day + "/generate", "owner", """
+                {"revision":0}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].activities[1].startsAt").value("10:00:00"))
+                .andExpect(jsonPath("$.days[0].activities[1].estimatePending").value(true))
+                .andExpect(jsonPath("$.days[0].warnings[0].code").value("CONSTRAINT_VIOLATED"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(count("SELECT count(*) FROM cart_items WHERE trip_id=?", TRIP)).isZero();
+        var visits = json.readTree(generated).at("/days/0/activities");
+        String body = """
+                {"revision":1,"days":[{"dayId":"%s","departureTime":"08:00","returnTime":"20:00",
+                 "activities":[{"activityId":"%s","startsAt":"09:00","position":0},
+                               {"activityId":"%s","startsAt":"10:00","durationMinutes":60,"position":1}]}]}
+                """.formatted(day, visits.get(0).get("id").asText(), visits.get(1).get("id").asText());
+        String conflict = saveDays(PATH + "/days", body).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.warnings[0].code").value("CONSTRAINT_VIOLATED"))
+                .andReturn().getResponse().getContentAsString();
+        var confirmed = (tools.jackson.databind.node.ObjectNode) json.readTree(body);
+        confirmed.put("confirmation", json.readTree(conflict).get("confirmation").asText());
+        saveDays(PATH + "/days", confirmed.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].activities[1].estimatePending").value(true));
+        jdbc.update("UPDATE activities SET travel_minutes = 5, estimate_pending = false WHERE id = ?",
+                UUID.fromString(visits.get(1).get("id").asText()));
+        confirmed.put("revision", 2);
+        confirmed.remove("confirmation");
+        var activities = (tools.jackson.databind.node.ArrayNode) confirmed.at("/days/0/activities");
+        var first = (tools.jackson.databind.node.ObjectNode) activities.get(0);
+        first.put("latitude", -7.25);
+        first.put("longitude", -35.75);
+        String editedConflict = saveDays(PATH + "/days", confirmed.toString()).andExpect(status().isConflict())
+                .andReturn().getResponse().getContentAsString();
+        confirmed.put("confirmation", json.readTree(editedConflict).get("confirmation").asText());
+        saveDays(PATH + "/days", confirmed.toString()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days[0].activities[1].estimatePending").value(true))
+                .andExpect(jsonPath("$.days[0].activities[1].travelMinutes").value(nullValue()));
+    }
+
+    @Test
+    void smartGeneration_distributesGlobalsAndRollsBackAllDaysOnWriteFailure() throws Exception {
+        String created = mvc.perform(post("/trips").header("Authorization", "Bearer owner")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"Distribuição","startDate":"2031-05-01","endDate":"2031-05-02"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID trip = UUID.fromString(json.readTree(created).get("id").asText());
+        List<UUID> tripDays = jdbc.queryForList("SELECT id FROM itinerary_days WHERE trip_id=? ORDER BY day",
+                UUID.class, trip);
+        UUID first = tripDays.get(0);
+        UUID second = tripDays.get(1);
+        jdbc.update("""
+                INSERT INTO cart_items(trip_id, itinerary_day_id, name, duration_minutes)
+                VALUES (?, ?, 'Vinculado ao primeiro', 60), (?, ?, 'Vinculado ao segundo', 73),
+                       (?, NULL, 'Global', 45)
+                """, trip, first, trip, second, trip);
+
+        String generate = "/trips/" + trip + "/generate";
+        generate(generate, "owner", """
+                {"revision":0,"departureTime":"08:00"}
+                """).andExpect(status().isBadRequest());
+        jdbc.execute("""
+                ALTER TABLE activities ADD CONSTRAINT test_generation_reject_second_day
+                CHECK (duration_minutes <> 73)
+                """);
+        try {
+            generate(generate, "owner", """
+                    {"revision":0}
+                    """).andExpect(status().is5xxServerError());
+            assertThat(count("SELECT count(*) FROM activities WHERE itinerary_day_id IN (?, ?)", first, second))
+                    .isZero();
+            assertThat(count("SELECT count(*) FROM cart_items WHERE trip_id=?", trip)).isEqualTo(3);
+            assertThat(count("SELECT count(*) FROM trips WHERE id=? AND itinerary_revision=0", trip)).isOne();
+        } finally {
+            jdbc.execute("ALTER TABLE activities DROP CONSTRAINT test_generation_reject_second_day");
+        }
+
+        generate(generate, "owner", """
+                {"revision":0}
+                """).andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(2))
+                .andExpect(jsonPath("$.totals[0].visitMinutes").value(105))
+                .andExpect(jsonPath("$.totals[1].visitMinutes").value(73));
+        assertThat(count("SELECT count(*) FROM cart_items WHERE trip_id=?", trip)).isZero();
+    }
+
+    @Test
+    void smartGeneration_concurrentCommandsConsumeCartOnlyOnce() throws Exception {
+        UUID day = dayId("2030-01-14");
+        jdbc.update("DELETE FROM cart_items WHERE trip_id = ?", TRIP);
+        jdbc.update("""
+                INSERT INTO cart_items(trip_id, itinerary_day_id, name, duration_minutes)
+                VALUES (?, ?, 'Visita concorrente', 60)
+                """, TRIP, day);
+        String path = PATH + "/days/" + day + "/generate";
+        var executor = Executors.newFixedThreadPool(2);
+        var start = new CountDownLatch(1);
+        Callable<Integer> command = () -> {
+            if (!start.await(5, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Concurrent generation did not start");
+            }
+            return generate(path, "owner", "{\"revision\":0}").andReturn().getResponse().getStatus();
+        };
+        try {
+            var first = executor.submit(command);
+            var second = executor.submit(command);
+            start.countDown();
+            assertThat(List.of(first.get(15, TimeUnit.SECONDS), second.get(15, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(200, 409);
+            assertThat(count("SELECT count(*) FROM activities WHERE itinerary_day_id=?", day)).isOne();
+            assertThat(count("SELECT count(*) FROM cart_items WHERE trip_id=?", TRIP)).isZero();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private ResultActions generate(String path, String token, String request) throws Exception {
+        return mvc.perform(post(path).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(request));
+    }
+
+    @Test
     void dailyItinerary_movesCartItemAtomicallyAndRejectsForeignDays() throws Exception {
         String daysPath = PATH + "/days";
         UUID source = dayId("2030-01-12");
@@ -179,7 +357,9 @@ class TripManagementPostgresIT {
         UUID foreign = UUID.randomUUID();
         String foreignDay = schedule.replace(source.toString(), foreign.toString());
         saveDays(daysPath, foreignDay).andExpect(status().isNotFound());
-        saveDays(daysPath, schedule.replace("17:00", "16:30")).andExpect(status().isBadRequest());
+        saveDays(daysPath, schedule.replace("17:00", "16:30"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.warnings[0].code").value("CONSTRAINT_VIOLATED"));
         assertThat(count("SELECT count(*) FROM cart_items WHERE id=?", item)).isOne();
 
         String scheduled = saveDays(daysPath, schedule).andExpect(status().isOk())

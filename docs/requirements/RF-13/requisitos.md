@@ -1,6 +1,6 @@
 # Plano de implementação — RF-13: roteiro inteligente
 
-**Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
+**Estado:** plano original de referência. O comportamento entregue está no [contrato da API](../../api/days/generate-day.md).
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `bb5bba4`.
 
 [Requisito oficial](../../especificacao-do-projeto.md#rf-13--gerar-roteiro-inteligente-viagem-ou-dia)

@@ -79,7 +79,7 @@ Publicar, compartilhar, avaliar e favoritar roteiros fazia parte da proposta ini
 | Carrinho | Lista de atrações escolhidas para a viagem. **Carrinho global:** itens sem dia. **Carrinho do dia:** itens com dia, mas sem horário. | Tabela `cart_items` (`itinerary_day_id` nulo = global). [API de inclusão](api/trips/add-cart-item.md). |
 | Itens não alocados | Itens do carrinho (global ou do dia) que ainda não estão no roteiro com horário. | Linhas de `cart_items`; ao receber horário, o item vira `activities`. [Listagem](api/trips/list-cart-items.md), [edição](api/trips/update-cart-item.md) e [remoção](api/trips/delete-cart-item.md). |
 | Restrição de horário | Regra de um item do carrinho: **livre**, **início fixo** ou **janela de visita** entre dois horários, além do dia preferencial. | Colunas `time_constraint`, `constraint_start`, `constraint_end` em `cart_items` e `activities`; o dia preferencial é `cart_items.itinerary_day_id`. [API de restrição](api/trips/update-cart-item-time-constraint.md). |
-| Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Não implementado. |
+| Roteiro inteligente | Roteiro gerado automaticamente por proximidade, respeitando restrições e horários de saída e retorno. | Gerado por dia ou para a viagem, com alertas para restrições incompatíveis e estimativas pendentes. |
 | Roteiro manual | Roteiro montado pelo usuário, que define o horário e a ordem de cada atração. | Não implementado. |
 | Turno | Agrupamento visual por horário: Manhã, Tarde, Noite e Madrugada. | Responsabilidade do frontend. |
 | Preferências de viagem | Interesses opcionais da viagem: praias, trilhas, restaurantes, cafés, museus, pontos turísticos e vinícolas. | Tabela de referência `interests` e junção `trip_interests`. Sem API. |
@@ -100,7 +100,7 @@ Situação no backend: **Implementado** (comportamento principal atendido), **Pa
 | RF-10 | Adicionar atração ao carrinho | Essencial | Implementado |
 | RF-11 | Gerenciar itens não alocados | Essencial | Implementado |
 | RF-12 | Definir restrições de horário | Importante | Implementado |
-| RF-13 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Não implementado |
+| RF-13 | Gerar roteiro inteligente (viagem ou dia) | Essencial | Implementado |
 | RF-14 | Gerar roteiro manualmente | Essencial | Implementado |
 | RF-15 | Gerenciar e salvar atividades do roteiro | Essencial | Implementado |
 | RF-16 | Visualizar roteiro em timeline e alternar modos de visualização | Essencial | Parcial |
@@ -355,7 +355,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
   1. Passo 3, restrições incompatíveis ou tempo insuficiente: gerar mantendo a atividade e sinalizando o alerta, sem excluir itens nem exceder silenciosamente o retorno.
   2. Passo 3, deslocamento ou duração desconhecidos: marcar a estimativa como pendente e não afirmar que o dia foi validado. Falha que impeça a geração preserva o roteiro anterior.
 
-> **Situação no backend — Não implementado.** Não há algoritmo nem integração de rotas. O banco já guarda a saída e o retorno de cada dia (`itinerary_days.departure_time`/`return_time`), o deslocamento estimado (`activities.travel_minutes`) e a pendência de estimativa (`activities.estimate_pending`). Não há estado de rascunho: a geração em transação preserva o roteiro anterior em caso de falha.
+> **Situação no backend — Implementado.** As operações de [geração por dia](api/days/generate-day.md) e [por viagem](api/trips/generate-trip.md) planejam visitas a partir do carrinho. Usam distâncias em linha reta entre visitas, mantêm os itens inviáveis no carrinho e devolvem totais e alertas. A gravação é privada, editável e atômica, com verificação da revisão e confirmação dos dias já planejados.
 
 ### RF-14 — Gerar roteiro manualmente
 
@@ -449,7 +449,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RF-10 | `POST /trips/{id}/cart-items` | [Incluir atração](api/trips/add-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `PlanningApiExceptionHandlerTest` |
 | RF-11 | `GET /trips/{id}/cart-items`, `PATCH`/`DELETE /trips/{id}/cart-items/{itemId}` | [Listar](api/trips/list-cart-items.md), [Editar](api/trips/update-cart-item.md), [Remover](api/trips/delete-cart-item.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
 | RF-12 | `PUT /trips/{id}/cart-items/{itemId}/time-constraint` | [Restrição de horário](api/trips/update-cart-item-time-constraint.md) | `TripCartServiceTest`, `TripCartControllerTest`, `TripCartPostgresIT`, `DatabaseMigrationIT` |
-| RF-13, RF-17 | — (só esquema) | [database.md](database.md) | `DatabaseMigrationIT` |
+| RF-13 | `POST /trips/{id}/days/{dayId}/generate`, `POST /trips/{id}/generate` | [Gerar dia](api/days/generate-day.md), [Gerar viagem](api/trips/generate-trip.md) | `SmartItineraryPlannerTest`, `TripManagementPostgresIT` |
 | RF-14, RF-15 | `GET`/`PUT /trips/{id}/days`, `GET /trips/{id}/days/{dayId}`, `DELETE /trips/{id}/days/{dayId}/activities` | [Roteiros diários](api/README.md) | `TripManagementPostgresIT`, `DatabaseMigrationIT` |
 | RF-16 | `GET /trips/{id}/days/{dayId}` (dados para apresentação) | [Detalhe do dia](api/days/get-day.md) | `TripManagementPostgresIT` |
 
@@ -470,7 +470,7 @@ Os identificadores são estáveis; use-os em tarefas, testes, PRs e commits. Os 
 | RN-11 | Item sem dia vai para o carrinho global; com dia, para o carrinho do dia; com dia e horário, para o roteiro do dia. | RF-10, RF-11 | Aplicada na inclusão de atrações |
 | RN-12 | A janela de uma restrição não pode ser menor que a duração da visita. | RF-12 | Garantida por CHECK |
 | RN-13 | Cada dia tem horário de saída (padrão 08:00) e de retorno (padrão 20:00); a saída deve ser anterior ao retorno. | RF-13, RF-14, RF-15 | Garantida pelo banco (padrões + CHECK) |
-| RN-14 | A geração inteligente nunca exclui itens nem excede silenciosamente o horário de retorno; falha preserva o roteiro anterior. | RF-13 | — |
+| RN-14 | A geração inteligente nunca exclui itens nem excede silenciosamente o horário de retorno; falha preserva o roteiro anterior. | RF-13 | Geração em transação, com alertas de janela e itens retidos no carrinho. |
 | RN-15 | Sobreposição de atividades só é salva após ciência do aviso. | RF-14, RF-15 | Aplicada no salvamento manual |
 
 ## 11. Requisitos não funcionais
@@ -485,7 +485,7 @@ Os RFs citam códigos `RNF/PROC-*` (processo), `RNF/SEG-*` (segurança), `RNF/PE
 | Q-03 | **Resolvida.** Qual versão dos termos o frontend deve enviar? Cada documento tem uma única versão, `1.0`, fixa no frontend e configurada no backend. | RF-01 |
 | Q-04 | O perfil tem `phone`, que não está no RF-03. Fica ou sai? Também não há `GET /users/me`. | RF-01, RF-03 |
 | Q-08 | **Resolvida.** O catálogo tem prioridade. A referência externa usa Foursquare no acesso atual; o nível 1–4 representa apenas uma faixa relativa quando disponível. | RF-08 |
-| Q-09 | Quais serviços de rotas e mapas serão usados para deslocamentos (RF-13) e mapa (RF-17)? | RF-13, RF-17 |
+| Q-09 | **Resolvida para o backend.** Estimativas usam distância em linha reta com velocidade configurável. | RF-13, RF-17 |
 | Q-10 | `GET /users/{id}` exige token, mas não exige que o solicitante tenha perfil. É o comportamento desejado? | RF-03 |
 | Q-11 | As definições dos RNFs não estão no repositório. | Todos |
 

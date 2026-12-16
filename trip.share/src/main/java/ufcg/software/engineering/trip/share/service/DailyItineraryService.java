@@ -1,5 +1,7 @@
 package ufcg.software.engineering.trip.share.service;
 
+import static ufcg.software.engineering.trip.share.dto.DailyItineraryResponse.WarningCode.CONSTRAINT_VIOLATED;
+import static ufcg.software.engineering.trip.share.dto.DailyItineraryResponse.WarningCode.ESTIMATE_PENDING;
 import static ufcg.software.engineering.trip.share.dto.DailyItineraryResponse.WarningCode.OUTSIDE_DAY_WINDOW;
 import static ufcg.software.engineering.trip.share.dto.DailyItineraryResponse.WarningCode.OVERLAP;
 import static ufcg.software.engineering.trip.share.exceptions.DailyItineraryException.Reason.INVALID_REQUEST;
@@ -16,6 +18,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -34,6 +37,7 @@ import ufcg.software.engineering.trip.share.models.Activity.Details;
 import ufcg.software.engineering.trip.share.models.CartItem;
 import ufcg.software.engineering.trip.share.models.ItineraryDay;
 import ufcg.software.engineering.trip.share.models.TimeConstraint;
+import ufcg.software.engineering.trip.share.models.TimeConstraintType;
 import ufcg.software.engineering.trip.share.models.Trip;
 import ufcg.software.engineering.trip.share.repository.ActivityRepository;
 import ufcg.software.engineering.trip.share.repository.CartItemRepository;
@@ -116,9 +120,13 @@ public class DailyItineraryService {
                 }
                 entries.add(planEntry(day, entry, originals, reusedActivities, consumedCartItems));
             }
+            entries = updateEstimates(day, entries, originals.values().stream()
+                    .filter(activity -> activity.getItineraryDay().getId().equals(day.getId()))
+                    .sorted(ACTIVITY_ORDER).toList());
             changes.add(new DayChange(day, input.departureTime(), input.returnTime(), entries));
             List<Slot> slots = entries.stream()
-                    .map(entry -> new Slot(entry.startsAt(), entry.details().durationMinutes(), entry.position()))
+                    .map(entry -> new Slot(entry.startsAt(), entry.details().durationMinutes(), entry.position(),
+                            entry.details().timeConstraint()))
                     .toList();
             allWarnings.addAll(warnings(day.getId(), input.departureTime(), input.returnTime(), slots));
         }
@@ -165,14 +173,14 @@ public class DailyItineraryService {
                 .orElseThrow(() -> missing("Day not found in this trip"));
     }
 
-    private static void verifyRevision(Trip trip, long revision) {
+    static void verifyRevision(Trip trip, long revision) {
         if (trip.getItineraryRevision() != revision) {
             throw new DailyItineraryException(STALE_REVISION, "Itinerary revision is out of date",
                     trip.getItineraryRevision(), null, List.of());
         }
     }
 
-    private static void validateWindow(LocalTime departureTime, LocalTime returnTime) {
+    static void validateWindow(LocalTime departureTime, LocalTime returnTime) {
         if (!departureTime.isBefore(returnTime)) {
             throw invalid("Departure time must be before return time");
         }
@@ -229,7 +237,11 @@ public class DailyItineraryService {
         }
         Details details = details(entry, source);
         validatePrecision(entry.startsAt());
-        validateConstraint(entry.startsAt(), details.durationMinutes(), details.timeConstraint());
+        var constraint = details.timeConstraint();
+        if (constraint.type() == TimeConstraintType.WINDOW
+                && endNanos(constraint.start(), details.durationMinutes()) > constraint.end().toNanoOfDay()) {
+            throw invalid("Constraint window must be at least as long as duration");
+        }
         return new PlannedEntry(original, entry.startsAt(), entry.position(), details);
     }
 
@@ -250,19 +262,52 @@ public class DailyItineraryService {
         }
         String description = entry.description() == null ? source.description() : entry.description();
         return new Details(source.place(), name, description, latitude, longitude, duration, source.travelMinutes(),
-                source.estimatePending() && entry.durationMinutes() == null, source.timeConstraint());
+                source.estimatePending(), source.timeConstraint());
     }
 
-    private static void validateConstraint(LocalTime start, int duration, TimeConstraint constraint) {
-        boolean allowed = switch (constraint.type()) {
+    private static boolean respectsConstraint(LocalTime start, int duration, TimeConstraint constraint) {
+        return switch (constraint.type()) {
             case FREE -> true;
             case FIXED_START -> start.equals(constraint.start());
             case WINDOW -> !start.isBefore(constraint.start())
                     && endNanos(start, duration) <= constraint.end().toNanoOfDay();
         };
-        if (!allowed) {
-            throw invalid("Activity scheduling violates its time constraint");
+    }
+
+    private static List<PlannedEntry> updateEstimates(ItineraryDay day, List<PlannedEntry> entries,
+                                                      List<Activity> previousOrder) {
+        Map<UUID, Activity> oldPredecessors = new HashMap<>();
+        for (int index = 1; index < previousOrder.size(); index++) {
+            oldPredecessors.put(previousOrder.get(index).getId(), previousOrder.get(index - 1));
         }
+        var ordered = entries.stream().sorted(Comparator.comparing(PlannedEntry::startsAt)
+                .thenComparingInt(PlannedEntry::position)).toList();
+        List<PlannedEntry> updated = new ArrayList<>();
+        PlannedEntry previous = null;
+        for (PlannedEntry entry : ordered) {
+            Details details = entry.details();
+            Activity original = entry.original();
+            if (details.travelMinutes() != null || details.estimatePending()) {
+                Activity oldPrevious = original == null ? null : oldPredecessors.get(original.getId());
+                Activity newPrevious = previous == null ? null : previous.original();
+                boolean sameDay = original != null && original.getItineraryDay().getId().equals(day.getId());
+                boolean samePredecessor = previous == null ? oldPrevious == null
+                        : newPrevious != null && newPrevious == oldPrevious
+                                && sameCoordinates(newPrevious, previous.details());
+                if (!sameDay || !samePredecessor || !sameCoordinates(original, details)) {
+                    details = new Details(details.place(), details.name(), details.description(), details.latitude(),
+                            details.longitude(), details.durationMinutes(), null, true, details.timeConstraint());
+                }
+            }
+            updated.add(new PlannedEntry(original, entry.startsAt(), entry.position(), details));
+            previous = entry;
+        }
+        return updated;
+    }
+
+    private static boolean sameCoordinates(Activity original, Details details) {
+        return Objects.equals(original.getLatitude(), details.latitude())
+                && Objects.equals(original.getLongitude(), details.longitude());
     }
 
     private static Set<UUID> requestedReturns(List<UUID> requested, Map<UUID, Activity> originals,
@@ -303,14 +348,18 @@ public class DailyItineraryService {
         return entry.original();
     }
 
-    private static DailyItineraryResponse.Day toDay(ItineraryDay day, List<Activity> activities) {
+    static DailyItineraryResponse.Day toDay(ItineraryDay day, List<Activity> activities) {
         var ordered = activities.stream().sorted(ACTIVITY_ORDER).toList();
         var entries = ordered.stream().map(activity -> DailyItineraryResponse.Entry.from(day, activity)).toList();
         var slots = ordered.stream()
-                .map(activity -> new Slot(activity.getStartsAt(), activity.getDurationMinutes(), activity.getPosition()))
+                .map(activity -> new Slot(activity.getStartsAt(), activity.getDurationMinutes(), activity.getPosition(),
+                        activity.getTimeConstraint()))
                 .toList();
-        return DailyItineraryResponse.Day.from(day, entries,
-                warnings(day.getId(), day.getDepartureTime(), day.getReturnTime(), slots));
+        var dayWarnings = warnings(day.getId(), day.getDepartureTime(), day.getReturnTime(), slots);
+        ordered.stream().filter(Activity::isEstimatePending)
+                .map(activity -> new Warning(ESTIMATE_PENDING, day.getId(), List.of(activity.getPosition())))
+                .forEach(dayWarnings::add);
+        return DailyItineraryResponse.Day.from(day, entries, dayWarnings);
     }
 
     private static List<Warning> warnings(UUID dayId, LocalTime departure, LocalTime returns, List<Slot> slots) {
@@ -321,6 +370,9 @@ public class DailyItineraryService {
             long end = endNanos(slot.startsAt(), slot.duration());
             if (ItineraryTiming.outsideWindow(slot.startsAt(), slot.duration(), departure, returns)) {
                 warnings.add(new Warning(OUTSIDE_DAY_WINDOW, dayId, List.of(slot.position())));
+            }
+            if (!respectsConstraint(slot.startsAt(), slot.duration(), slot.constraint())) {
+                warnings.add(new Warning(CONSTRAINT_VIOLATED, dayId, List.of(slot.position())));
             }
             for (int next = index + 1; next < ordered.size(); next++) {
                 Slot other = ordered.get(next);
@@ -333,15 +385,15 @@ public class DailyItineraryService {
         return warnings;
     }
 
-    private static DailyItineraryException invalid(String message) {
+    static DailyItineraryException invalid(String message) {
         return new DailyItineraryException(INVALID_REQUEST, message);
     }
 
-    private static DailyItineraryException missing(String message) {
+    static DailyItineraryException missing(String message) {
         return new DailyItineraryException(RESOURCE_NOT_FOUND, message);
     }
 
-    private record Slot(LocalTime startsAt, int duration, int position) {}
+    private record Slot(LocalTime startsAt, int duration, int position, TimeConstraint constraint) {}
 
     private record PlannedEntry(Activity original, LocalTime startsAt, int position, Details details) {}
 

@@ -581,6 +581,39 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/generate:
+    post:
+      tags: [Roteiros diários]
+      operationId: generateTripItinerary
+      summary: Distribui o carrinho e gera os roteiros afetados.
+      externalDocs: {description: Regras da operação, url: api/trips/generate-trip.md}
+      parameters:
+        - $ref: '#/components/parameters/tripId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GenerateTripRequest'}
+      responses:
+        '200':
+          description: Roteiro gerado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedItinerary'}
+        '400': {description: Identificador ou entrada inválida.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Perfil ou recurso indisponível para a operação.}
+        '409':
+          description: Revisão desatualizada ou confirmação de substituição necessária.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TripDaysConflict'
+                  - $ref: '#/components/schemas/ItineraryReplacementConflict'
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/days:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -617,7 +650,8 @@ paths:
       description: |
         Exige a revisão atual. As atividades enviadas substituem a lista de cada dia
         incluído no comando. Para mover uma atividade, inclua origem e destino.
-        Avisos exigem repetir o mesmo comando com a confirmação devolvida.
+        Sobreposição, atividade fora da janela e violação de restrição exigem repetir
+        o mesmo comando com a confirmação devolvida.
       requestBody:
         required: true
         content:
@@ -669,6 +703,40 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/days/{dayId}/generate:
+    post:
+      tags: [Roteiros diários]
+      operationId: generateTripDay
+      summary: Gera o roteiro de um dia.
+      externalDocs: {description: Regras da operação, url: api/days/generate-day.md}
+      parameters:
+        - $ref: '#/components/parameters/tripId'
+        - $ref: '#/components/parameters/dayId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GenerateDayRequest'}
+      responses:
+        '200':
+          description: Roteiro gerado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedItinerary'}
+        '400': {description: Identificador ou entrada inválida.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Perfil ou recurso indisponível para a operação.}
+        '409':
+          description: Revisão desatualizada ou confirmação de substituição necessária.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TripDaysConflict'
+                  - $ref: '#/components/schemas/ItineraryReplacementConflict'
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/days/{dayId}/activities:
@@ -1961,7 +2029,7 @@ components:
       type: object
       required: [code, dayId, positions]
       properties:
-        code: {type: string, enum: [OUTSIDE_DAY_WINDOW, OVERLAP]}
+        code: {type: string, enum: [OUTSIDE_DAY_WINDOW, OVERLAP, CONSTRAINT_VIOLATED, ESTIMATE_PENDING]}
         dayId: {type: string, format: uuid}
         positions: {type: array, items: {type: integer, minimum: 0}}
     TripDaysConflict:
@@ -1973,6 +2041,52 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         confirmation: {type: string, nullable: true}
         warnings: {type: array, items: {$ref: '#/components/schemas/TripDayWarning'}}
+    GenerateTripRequest:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        confirmReplacement: {type: boolean, default: false}
+    GenerateDayRequest:
+      allOf:
+        - $ref: '#/components/schemas/GenerateTripRequest'
+        - type: object
+          properties:
+            departureTime: {type: string, nullable: true, example: '08:00'}
+            returnTime: {type: string, nullable: true, example: '20:00'}
+    GeneratedItinerary:
+      type: object
+      required: [revision, days, totals, alerts]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        days: {type: array, items: {$ref: '#/components/schemas/TripDay'}}
+        totals:
+          type: array
+          items:
+            type: object
+            required: [dayId, visitMinutes, travelMinutes, pendingEstimates]
+            properties:
+              dayId: {type: string, format: uuid}
+              visitMinutes: {type: integer, minimum: 0}
+              travelMinutes: {type: integer, minimum: 0, description: Soma das estimativas conhecidas entre visitas.}
+              pendingEstimates: {type: integer, format: int64, minimum: 0}
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [code, dayId, itemName]
+            properties:
+              code: {type: string, enum: [OUTSIDE_DAY_WINDOW, CONSTRAINT_VIOLATED, ESTIMATE_PENDING, NOT_SCHEDULED]}
+              dayId: {type: string, format: uuid}
+              itemName: {type: string}
+    ItineraryReplacementConflict:
+      type: object
+      required: [status, message, revision, dates]
+      properties:
+        status: {type: integer, example: 409}
+        message: {type: string}
+        revision: {type: integer, format: int64, minimum: 0}
+        dates: {type: array, items: {type: string, format: date}}
     SaveTripDaysRequest:
       type: object
       required: [revision, days]
