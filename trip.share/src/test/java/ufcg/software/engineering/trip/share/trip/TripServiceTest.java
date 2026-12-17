@@ -5,16 +5,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import ufcg.software.engineering.trip.share.dto.ItineraryConflict;
 import ufcg.software.engineering.trip.share.dto.UpdateTripRequest;
+import ufcg.software.engineering.trip.share.exceptions.PlannedDatesConflictException;
 import ufcg.software.engineering.trip.share.exceptions.TripException;
 import ufcg.software.engineering.trip.share.exceptions.TripPeriodConflictException;
 import ufcg.software.engineering.trip.share.models.Trip;
@@ -101,5 +105,27 @@ class TripServiceTest {
 
         verify(trips, never()).findItinerariesOutsidePeriod(any(), any(), any());
         verify(trip).update("Novo nome", null, START, END);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void updateTrip_whenEitherBoundaryExcludesAPlannedDay_shouldRejectBeforeChangingDays(boolean movesStart) {
+        Trip trip = loadTrip(true);
+        when(trip.getStartDate()).thenReturn(START);
+        when(trip.getEndDate()).thenReturn(END);
+        LocalDate excluded = movesStart ? START : END;
+        LocalDate newStart = movesStart ? START.plusDays(1) : START;
+        LocalDate newEnd = movesStart ? END : END.minusDays(1);
+        when(trips.findPlannedDatesOutsidePeriod(tripId, newStart, newEnd, LocalTime.of(8, 0), LocalTime.of(20, 0)))
+                .thenReturn(List.of(excluded));
+        var request = new UpdateTripRequest(null, null, movesStart ? newStart : null,
+                movesStart ? null : newEnd, null);
+
+        assertThatThrownBy(() -> service.updateTrip(tripId, request, identity))
+                .isInstanceOfSatisfying(PlannedDatesConflictException.class,
+                        exception -> assertThat(exception.dates()).containsExactly(excluded));
+        verifyNoInteractions(days);
+        verify(trip, never()).advanceItineraryRevision();
+        verify(trips, never()).saveAndFlush(any());
     }
 }

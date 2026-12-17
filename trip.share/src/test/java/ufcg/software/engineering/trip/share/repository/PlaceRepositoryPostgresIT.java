@@ -122,7 +122,9 @@ class PlaceRepositoryPostgresIT {
         places.flush();
         sql("""
                 UPDATE places SET description = ?1, address = ?2, region = ?3, country_code = ?4,
-                    latitude = ?5, longitude = ?6, external_id = ?7, source_url = ?8
+                    latitude = ?5, longitude = ?6, external_id = ?7, source_url = ?8, category = 'Museum',
+                    neighborhood = 'Centro', photo_url = 'https://example.invalid/museum.jpg',
+                    price_level = 4, estimated_duration_minutes = 90
                 WHERE id = ?9
                 """, "Ponto turístico", "Rua Exemplo, 100", "Rio de Janeiro", "BR",
                 new BigDecimal("12.345678"), new BigDecimal("-54.123456"), "rich-1", "https://example.invalid/rich",
@@ -144,6 +146,12 @@ class PlaceRepositoryPostgresIT {
         assertThat(richPlace.getLongitude()).isEqualByComparingTo("-54.123456");
         assertThat(richPlace.getExternalId()).isEqualTo("rich-1");
         assertThat(richPlace.getSourceUrl()).isEqualTo("https://example.invalid/rich");
+        assertThat(richPlace.getSource()).isEqualTo("test");
+        assertThat(richPlace.getCategory()).isEqualTo("Museum");
+        assertThat(richPlace.getNeighborhood()).isEqualTo("Centro");
+        assertThat(richPlace.getPhotoUrl()).isEqualTo("https://example.invalid/museum.jpg");
+        assertThat(richPlace.getPriceLevel()).isEqualTo((short) 4);
+        assertThat(richPlace.getEstimatedDurationMinutes()).isEqualTo((short) 90);
 
         Place sparsePlace = found.get(1);
         assertThat(sparsePlace.getId()).isEqualTo(sparse.getId());
@@ -154,6 +162,12 @@ class PlaceRepositoryPostgresIT {
         assertThat(sparsePlace.getLatitude()).isNull();
         assertThat(sparsePlace.getLongitude()).isNull();
         assertThat(sparsePlace.getDestination()).isNull();
+        assertThat(sparsePlace.getExternalId()).isNull();
+        assertThat(sparsePlace.getCategory()).isNull();
+        assertThat(sparsePlace.getNeighborhood()).isNull();
+        assertThat(sparsePlace.getPhotoUrl()).isNull();
+        assertThat(sparsePlace.getPriceLevel()).isNull();
+        assertThat(sparsePlace.getEstimatedDurationMinutes()).isNull();
     }
 
     @Test

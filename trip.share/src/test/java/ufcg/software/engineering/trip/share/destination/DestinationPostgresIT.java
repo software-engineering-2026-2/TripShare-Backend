@@ -501,12 +501,23 @@ class DestinationPostgresIT {
         when(attractions.findByExternalId("lake")).thenReturn(Optional.of(attraction));
 
         send(get("/trips/" + trip + "/explore"), "owner", null).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].name").value("Lago Negro"));
+                .andExpect(jsonPath("$[0].name").value("Lago Negro"))
+                .andExpect(jsonPath("$[0].source").value("FOURSQUARE"))
+                .andExpect(jsonPath("$[0].externalId").value("lake"));
+        String detailPath = "/places/external/FOURSQUARE/lake";
+        send(get(detailPath), "owner", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placeId").isEmpty());
+        assertThat(count("SELECT count(*) FROM places WHERE external_id='lake'")).isZero();
         send(post("/trips/" + trip + "/cart-items"), "owner", """
                 {"source":"FOURSQUARE","externalId":"lake","durationMinutes":60}
                 """).andExpect(status().isCreated());
         assertThat(jdbc.queryForObject("SELECT destination_id FROM places WHERE external_id='lake'", UUID.class))
                 .isEqualTo(destination);
+        UUID placeId = jdbc.queryForObject("SELECT id FROM places WHERE external_id='lake'", UUID.class);
+        send(get(detailPath), "owner", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placeId").value(placeId.toString()));
+        send(get("/places/" + placeId), "owner", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.placeId").value(placeId.toString()));
     }
 
     // RNF-01

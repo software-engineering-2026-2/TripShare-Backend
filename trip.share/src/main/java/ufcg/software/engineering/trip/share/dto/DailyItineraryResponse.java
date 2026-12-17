@@ -59,7 +59,9 @@ public final class DailyItineraryResponse {
 
     public enum WarningCode {
         OUTSIDE_DAY_WINDOW,
-        OVERLAP
+        OVERLAP,
+        CONSTRAINT_VIOLATED,
+        ESTIMATE_PENDING
     }
 
     public record Warning(WarningCode code, UUID dayId, List<Integer> positions) {}

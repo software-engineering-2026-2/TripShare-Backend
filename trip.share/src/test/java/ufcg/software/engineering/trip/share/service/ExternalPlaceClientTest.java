@@ -16,6 +16,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -136,6 +137,71 @@ class ExternalPlaceClientTest {
         Optional<ExternalPlaceData> result = client.findByExternalId("removed-place-id");
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detailCache_shouldEvictLeastRecentlyUsedEntriesAtCapacity() throws Exception {
+        when(httpResponse.statusCode()).thenReturn(404);
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(httpResponse);
+
+        int capacity = ExternalPlaceClient.DETAIL_CACHE_CAPACITY;
+        for (int index = 0; index < capacity; index++) {
+            client.findByExternalId("missing-" + index);
+        }
+        client.findByExternalId("missing-0");
+        client.findByExternalId("overflow");
+        client.findByExternalId("missing-0");
+        verify(httpClient, times(capacity + 1)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+
+        client.findByExternalId("missing-1");
+        verify(httpClient, times(capacity + 2)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detailCache_shouldExpirePositiveAndNegativeEntries() throws Exception {
+        var time = new AtomicLong();
+        client = new ExternalPlaceClient("test-foursquare-key", 5L, httpClient, jsonMapper, time::get);
+        when(httpResponse.statusCode()).thenReturn(404, 200, 200);
+        when(httpResponse.body()).thenReturn(
+                "{\"fsq_place_id\":\"museum\",\"name\":\"Museu\"}",
+                "{\"fsq_place_id\":\"museum\",\"name\":\"Museu atualizado\"}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(httpResponse);
+
+        assertThat(client.findByExternalId("museum")).isEmpty();
+        long ttl = ExternalPlaceClient.DETAIL_CACHE_TTL.toNanos();
+        time.set(ttl - 1);
+        assertThat(client.findByExternalId("museum")).isEmpty();
+        time.set(ttl);
+        assertThat(client.findByExternalId("museum")).map(ExternalPlaceData::name).contains("Museu");
+        time.set(2 * ttl - 1);
+        assertThat(client.findByExternalId("museum")).map(ExternalPlaceData::name).contains("Museu");
+        time.set(2 * ttl);
+        assertThat(client.findByExternalId("museum")).map(ExternalPlaceData::name).contains("Museu atualizado");
+        verify(httpClient, times(3)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void detailCache_shouldAllowRetryAfterProviderErrorAndInconsistentPayload() throws Exception {
+        when(httpResponse.statusCode()).thenReturn(503, 200, 200);
+        when(httpResponse.body()).thenReturn(
+                "{\"fsq_place_id\":\"different-id\",\"name\":\"Outro museu\"}",
+                "{\"fsq_place_id\":\"museum\",\"name\":\"Museu\"}");
+        when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
+                .thenReturn(httpResponse);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            assertThatThrownBy(() -> client.findByExternalId("museum"))
+                    .isInstanceOfSatisfying(ExternalPlaceException.class,
+                            error -> assertThat(error.reason()).isEqualTo(SOURCE_UNAVAILABLE));
+        }
+        assertThat(client.findByExternalId("museum")).map(ExternalPlaceData::name).contains("Museu");
+        assertThat(client.findByExternalId("museum")).map(ExternalPlaceData::name).contains("Museu");
+        verify(httpClient, times(3)).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
     @ParameterizedTest

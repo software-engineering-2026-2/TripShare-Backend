@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import ufcg.software.engineering.trip.share.dto.GenerateItineraryResponse.ReplacementConflict;
 import ufcg.software.engineering.trip.share.dto.CartItemAdditionConflictResponse;
 import ufcg.software.engineering.trip.share.dto.DailyItineraryConflictResponse;
 import ufcg.software.engineering.trip.share.dto.ErrorResponse;
@@ -32,6 +33,16 @@ public class ApiExceptionHandler {
     public ResponseEntity<ErrorResponse> externalPlace(ExternalPlaceException exception) {
         return switch (exception.reason()) {
             case SOURCE_UNAVAILABLE -> error(HttpStatus.SERVICE_UNAVAILABLE, "External place source unavailable");
+        };
+    }
+
+    @ExceptionHandler(PlaceDetailException.class)
+    public ResponseEntity<ErrorResponse> placeDetail(PlaceDetailException exception) {
+        return switch (exception.reason()) {
+            case INVALID_PLACE_ID -> error(HttpStatus.BAD_REQUEST, "Invalid place ID");
+            case INVALID_SOURCE -> error(HttpStatus.BAD_REQUEST, "Unsupported place source");
+            case INVALID_EXTERNAL_ID -> error(HttpStatus.BAD_REQUEST, "Invalid external place ID");
+            case PLACE_NOT_FOUND -> error(HttpStatus.NOT_FOUND, "Place not found");
         };
     }
 
@@ -95,6 +106,12 @@ public class ApiExceptionHandler {
                     new DailyItineraryConflictResponse(409, exception.getMessage(), exception.revision(),
                             exception.confirmation(), exception.warnings()));
         };
+    }
+
+    @ExceptionHandler(ItineraryReplacementException.class)
+    public ResponseEntity<ReplacementConflict> itineraryReplacement(ItineraryReplacementException exception) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new ReplacementConflict(
+                409, exception.getMessage(), exception.revision(), exception.dates()));
     }
 
     @ExceptionHandler(PlannedDatesConflictException.class)

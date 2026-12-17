@@ -581,6 +581,40 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/generate:
+    post:
+      tags: [Roteiros diários]
+      operationId: generateTripItinerary
+      summary: Distribui o carrinho e gera os roteiros afetados.
+      description: Quando uma visita com janela não encaixa, tenta realocar outra visita com janela no mesmo dia antes de sinalizar a violação.
+      externalDocs: {description: Regras da operação, url: api/trips/generate-trip.md}
+      parameters:
+        - $ref: '#/components/parameters/tripId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GenerateTripRequest'}
+      responses:
+        '200':
+          description: Roteiro gerado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedItinerary'}
+        '400': {description: Identificador ou entrada inválida.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Perfil ou recurso indisponível para a operação.}
+        '409':
+          description: Revisão desatualizada ou confirmação de substituição necessária.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TripDaysConflict'
+                  - $ref: '#/components/schemas/ItineraryReplacementConflict'
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/days:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -617,7 +651,8 @@ paths:
       description: |
         Exige a revisão atual. As atividades enviadas substituem a lista de cada dia
         incluído no comando. Para mover uma atividade, inclua origem e destino.
-        Avisos exigem repetir o mesmo comando com a confirmação devolvida.
+        Sobreposição, atividade fora da janela e violação de restrição exigem repetir
+        o mesmo comando com a confirmação devolvida.
       requestBody:
         required: true
         content:
@@ -651,7 +686,8 @@ paths:
     get:
       tags: [Roteiros diários]
       operationId: getTripDay
-      summary: Consulta o roteiro de um dia.
+      summary: Consulta o roteiro de um dia para planejamento, timeline e mapa.
+      description: Atividades ordenadas por início, posição e ID. Dia sem roteiro retorna lista vazia.
       externalDocs:
         description: Comportamento e regras da operação.
         url: api/days/get-day.md
@@ -669,6 +705,41 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /trips/{id}/days/{dayId}/generate:
+    post:
+      tags: [Roteiros diários]
+      operationId: generateTripDay
+      summary: Gera o roteiro de um dia.
+      description: Quando uma visita com janela não encaixa, tenta realocar outra visita com janela antes de sinalizar a violação.
+      externalDocs: {description: Regras da operação, url: api/days/generate-day.md}
+      parameters:
+        - $ref: '#/components/parameters/tripId'
+        - $ref: '#/components/parameters/dayId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GenerateDayRequest'}
+      responses:
+        '200':
+          description: Roteiro gerado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedItinerary'}
+        '400': {description: Identificador ou entrada inválida.}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Perfil ou recurso indisponível para a operação.}
+        '409':
+          description: Revisão desatualizada ou confirmação de substituição necessária.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TripDaysConflict'
+                  - $ref: '#/components/schemas/ItineraryReplacementConflict'
         '500': {$ref: '#/components/responses/DatabaseFailure'}
         '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/days/{dayId}/activities:
@@ -840,9 +911,9 @@ paths:
                         constraintEnd: null
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/TripOrProfileNotFound'}
+        '404': {$ref: '#/components/responses/NotFound'}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
-        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     post:
       tags: [Viagens]
       operationId: addTripCartItem
@@ -957,7 +1028,7 @@ paths:
                 dia:
                   value: {status: 404, message: Day not found in this trip}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
-        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
     delete:
       tags: [Viagens]
       operationId: deleteTripCartItem
@@ -980,7 +1051,7 @@ paths:
               schema: {$ref: '#/components/schemas/Error'}
               example: {status: 404, message: Cart item not found}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
-        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /trips/{id}/cart-items/{itemId}/time-constraint:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -1036,7 +1107,68 @@ paths:
               schema: {$ref: '#/components/schemas/Error'}
               example: {status: 404, message: Cart item not found}
         '500': {$ref: '#/components/responses/DatabaseFailure'}
-        '503': {$ref: '#/components/responses/DatabaseUnavailable'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /places/{placeId}:
+    get:
+      tags: [Viagens]
+      operationId: getPlace
+      summary: Consulta um local do catálogo.
+      externalDocs: {description: Regras da operação, url: api/places/get-place.md}
+      parameters:
+        - {name: placeId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Dados disponíveis do local.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlaceDetail'}
+        '400':
+          description: Identificador inválido ou origem não suportada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil ou local não encontrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /places/external/{source}/{externalId}:
+    get:
+      tags: [Viagens]
+      operationId: getExternalPlace
+      summary: Consulta um local pela referência do provedor.
+      externalDocs: {description: Regras da operação, url: api/places/get-external-place.md}
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string, enum: [FOURSQUARE]}}
+        - {name: externalId, in: path, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}}
+      responses:
+        '200':
+          description: Dados disponíveis do local.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PlaceDetail'}
+        '400':
+          description: Identificador inválido ou origem não suportada.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404':
+          description: Perfil ou local não encontrado.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
+        '500': {$ref: '#/components/responses/DatabaseFailure'}
+        '503':
+          description: Firebase, banco ou fonte externa indisponível.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Error'}
   /trips/{id}/places:
     parameters:
       - $ref: '#/components/parameters/tripId'
@@ -1074,6 +1206,13 @@ paths:
                         countryCode: PT
                         latitude: 38.691584
                         longitude: -9.215977
+                        source: MANUAL
+                        externalId: null
+                        category: Monumento
+                        neighborhood: null
+                        photoUrl: null
+                        priceLevel: null
+                        estimatedDurationMinutes: null
                     page: 0
                     size: 20
                     totalElements: 1
@@ -1893,7 +2032,7 @@ components:
       type: object
       required: [code, dayId, positions]
       properties:
-        code: {type: string, enum: [OUTSIDE_DAY_WINDOW, OVERLAP]}
+        code: {type: string, enum: [OUTSIDE_DAY_WINDOW, OVERLAP, CONSTRAINT_VIOLATED, ESTIMATE_PENDING]}
         dayId: {type: string, format: uuid}
         positions: {type: array, items: {type: integer, minimum: 0}}
     TripDaysConflict:
@@ -1905,6 +2044,52 @@ components:
         revision: {type: integer, format: int64, minimum: 0}
         confirmation: {type: string, nullable: true}
         warnings: {type: array, items: {$ref: '#/components/schemas/TripDayWarning'}}
+    GenerateTripRequest:
+      type: object
+      required: [revision]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        confirmReplacement: {type: boolean, default: false}
+    GenerateDayRequest:
+      allOf:
+        - $ref: '#/components/schemas/GenerateTripRequest'
+        - type: object
+          properties:
+            departureTime: {type: string, nullable: true, example: '08:00'}
+            returnTime: {type: string, nullable: true, example: '20:00'}
+    GeneratedItinerary:
+      type: object
+      required: [revision, days, totals, alerts]
+      properties:
+        revision: {type: integer, format: int64, minimum: 0}
+        days: {type: array, items: {$ref: '#/components/schemas/TripDay'}}
+        totals:
+          type: array
+          items:
+            type: object
+            required: [dayId, visitMinutes, travelMinutes, pendingEstimates]
+            properties:
+              dayId: {type: string, format: uuid}
+              visitMinutes: {type: integer, minimum: 0}
+              travelMinutes: {type: integer, minimum: 0, description: Soma das estimativas conhecidas entre visitas.}
+              pendingEstimates: {type: integer, format: int64, minimum: 0}
+        alerts:
+          type: array
+          items:
+            type: object
+            required: [code, dayId, itemName]
+            properties:
+              code: {type: string, enum: [OUTSIDE_DAY_WINDOW, CONSTRAINT_VIOLATED, ESTIMATE_PENDING, NOT_SCHEDULED]}
+              dayId: {type: string, format: uuid}
+              itemName: {type: string}
+    ItineraryReplacementConflict:
+      type: object
+      required: [status, message, revision, dates]
+      properties:
+        status: {type: integer, example: 409}
+        message: {type: string}
+        revision: {type: integer, format: int64, minimum: 0}
+        dates: {type: array, items: {type: string, format: date}}
     SaveTripDaysRequest:
       type: object
       required: [revision, days]
@@ -1943,13 +2128,13 @@ components:
         placeId: {type: string, format: uuid, nullable: true}
         name: {type: string}
         description: {type: string, nullable: true}
-        latitude: {type: number, nullable: true}
-        longitude: {type: number, nullable: true}
+        latitude: {type: number, nullable: true, description: Coordenada própria da atividade ou coordenada do local associado.}
+        longitude: {type: number, nullable: true, description: Coordenada própria da atividade ou coordenada do local associado.}
         startsAt: {type: string, example: '09:30:00'}
-        endsAt: {type: string, example: '2027-01-10T10:30:00'}
+        endsAt: {type: string, description: Instante civil calculado a partir do início e da duração. A data pode ser a do dia seguinte., example: '2027-01-10T10:30:00'}
         durationMinutes: {type: integer, minimum: 1, maximum: 1440}
         position: {type: integer, minimum: 0}
-        locationPending: {type: boolean}
+        locationPending: {type: boolean, description: Indica ausência de coordenadas para o mapa.}
         travelMinutes: {type: integer, nullable: true, minimum: 0}
         estimatePending: {type: boolean}
         timeConstraint: {type: string, enum: [FREE, FIXED_START, WINDOW]}
@@ -2139,7 +2324,7 @@ components:
               description: Quantidade total de páginas retornada pelo Spring Data.
     Place:
       type: object
-      required: [id, name, description, address, region, countryCode, latitude, longitude]
+      required: [id, name, description, address, region, countryCode, latitude, longitude, source, externalId, category, neighborhood, photoUrl, priceLevel, estimatedDurationMinutes]
       properties:
         id: {type: string, format: uuid, description: "UUID do lugar no catálogo."}
         name: {type: string, description: "Nome do lugar."}
@@ -2149,6 +2334,47 @@ components:
         countryCode: {type: string, nullable: true, minLength: 2, maxLength: 2, description: "Código ISO do país com duas letras maiúsculas."}
         latitude: {type: number, nullable: true, minimum: -90, maximum: 90, description: "Latitude em graus decimais; null junto com longitude."}
         longitude: {type: number, nullable: true, minimum: -180, maximum: 180, description: "Longitude em graus decimais; null junto com latitude."}
+        source: {type: string}
+        externalId: {type: string, nullable: true}
+        category: {type: string, nullable: true}
+        neighborhood: {type: string, nullable: true}
+        photoUrl: {type: string, nullable: true}
+        priceLevel: {type: integer, nullable: true, minimum: 1, maximum: 4}
+        estimatedDurationMinutes: {type: integer, nullable: true, minimum: 1, maximum: 1440}
+    PlaceDetail:
+      type: object
+      required: [placeId, source, externalId, name, category, placeType, description, address, neighborhood, region, countryCode, latitude, longitude, openingHours, openingHoursEstimated, estimatedDurationMinutes, priceLevel, photoUrl]
+      properties:
+        placeId: {type: string, format: uuid, nullable: true}
+        source: {type: string}
+        externalId: {type: string, nullable: true}
+        name: {type: string}
+        category: {type: string, nullable: true}
+        placeType:
+          type: string
+          nullable: true
+          enum: [WINERY, MUSEUM, CULTURAL_CENTER, VENUE, RELIGIOUS, BEACH, NATURE, SNACK_BAR, BAR, PARK,
+                 LANDMARK, SHOPPING_MALL, MARKET, RESTAURANT, CAFE, BAKERY, DESSERT, STORE]
+        description: {type: string, nullable: true}
+        address: {type: string, nullable: true}
+        neighborhood: {type: string, nullable: true}
+        region: {type: string, nullable: true}
+        countryCode: {type: string, nullable: true, minLength: 2, maxLength: 2}
+        latitude: {type: number, nullable: true, minimum: -90, maximum: 90}
+        longitude: {type: number, nullable: true, minimum: -180, maximum: 180}
+        openingHours:
+          type: array
+          items:
+            type: object
+            required: [weekday, opensAt, closesAt]
+            properties:
+              weekday: {type: integer, minimum: 1, maximum: 7}
+              opensAt: {type: string}
+              closesAt: {type: string}
+        openingHoursEstimated: {type: boolean}
+        estimatedDurationMinutes: {type: integer, nullable: true, minimum: 1, maximum: 1440}
+        priceLevel: {type: integer, nullable: true, minimum: 1, maximum: 4}
+        photoUrl: {type: string, nullable: true}
     Trip:
       type: object
       required: [id, userId, name, origin, startDate, endDate, durationDays, destination, createdAt, updatedAt]

@@ -49,7 +49,14 @@ curl -i "$BASE_URL/trips/$TRIP_ID/places?page=0&size=20" \
       "region": "Lisboa",
       "countryCode": "PT",
       "latitude": 38.691584,
-      "longitude": -9.215977
+      "longitude": -9.215977,
+      "source": "FOURSQUARE",
+      "externalId": "torre-de-belem",
+      "category": "Historic Site",
+      "neighborhood": "Belém",
+      "photoUrl": null,
+      "priceLevel": null,
+      "estimatedDurationMinutes": 60
     }
   ],
   "page": 0,
@@ -71,7 +78,15 @@ curl -i "$BASE_URL/trips/$TRIP_ID/places?page=0&size=20" \
 | `latitude` | Número | Sim | Latitude em graus decimais. |
 | `longitude` | Número | Sim | Longitude em graus decimais. |
 
-Valores desconhecidos retornam `null`. O banco garante coordenadas em par (ambas nulas ou ambas preenchidas). A resposta não inclui origem externa nem URL do provedor.
+| `source` | String | Não | Origem dos dados do lugar. |
+| `externalId` | String | Sim | Identificador na origem, quando disponível. |
+| `category` | String | Sim | Categoria registrada. |
+| `neighborhood` | String | Sim | Bairro registrado. |
+| `photoUrl` | String | Sim | URL da foto. |
+| `priceLevel` | Inteiro | Sim | Nível de preço de 1 a 4, do mais barato ao mais caro. |
+| `estimatedDurationMinutes` | Inteiro | Sim | Duração cadastrada da visita, em minutos. |
+
+Valores desconhecidos retornam `null`. O banco garante coordenadas em par (ambas nulas ou ambas preenchidas). Consulte os horários de funcionamento com o `id` do item na [rota de detalhe](../places/get-place.md).
 
 Os demais campos são os da [paginação comum](../conventions.md#paginação). Uma página vazia pode ser:
 

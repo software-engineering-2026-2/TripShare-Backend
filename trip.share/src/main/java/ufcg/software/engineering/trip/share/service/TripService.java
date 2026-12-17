@@ -167,7 +167,7 @@ public class TripService {
         validatePagination(page, size);
         Page<Place> places = placeRepository.findUsedByTrip(
                 tripId, PageRequest.of(page, Math.min(size, MAX_PAGE_SIZE)));
-        return TripPlacesResponse.from(places.map(TripService::toPlaceResponse));
+        return TripPlacesResponse.from(places.map(PlaceResponse::from));
     }
 
     /** Profile of the token owner; rejects missing and suspended ones. */
@@ -209,17 +209,5 @@ public class TripService {
         if (page < 0 || size < 1) {
             throw new TripException(INVALID_PAGINATION);
         }
-    }
-
-    private static PlaceResponse toPlaceResponse(Place place) {
-        return new PlaceResponse(
-                place.getId(),
-                place.getName(),
-                place.getDescription(),
-                place.getAddress(),
-                place.getRegion(),
-                place.getCountryCode(),
-                place.getLatitude(),
-                place.getLongitude());
     }
 }

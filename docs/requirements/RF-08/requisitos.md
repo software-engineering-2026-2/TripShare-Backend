@@ -1,6 +1,6 @@
 # Plano de implementação — RF-08: detalhes de locais
 
-**Estado:** proposta, aguardando as decisões abaixo. Nada deste plano foi implementado.
+**Estado:** plano original de referência. O comportamento entregue está no [contrato da API](../../api/places/get-place.md).
 **Data:** 12 de dezembro de 2026. **Base analisada:** `development` em `5fff7fa`.
 
 [Requisito oficial](../../especificacao-do-projeto.md#rf-08--consultar-detalhes-de-locais-e-atividades) · [Visão geral dos planos](../essential-rfs-implementation-plan.md)
