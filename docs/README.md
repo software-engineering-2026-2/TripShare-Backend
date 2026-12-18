@@ -6,6 +6,7 @@ Use este índice para localizar a documentação relevante antes de planejar ou 
 
 | Documento | Conteúdo | Quando consultar |
 | --- | --- | --- |
+| [Arquitetura](arquitetura/README.md) | Visão geral do sistema (igual à do frontend), camadas do backend, caminho de uma requisição, serviços, transações e concorrência, persistência, configuração, implantação e testes, com diagramas. | Para entender como o sistema e o backend estão organizados antes de mudar uma camada ou uma integração. |
 | [Especificação do projeto](especificacao-do-projeto.md) | Contexto do produto, atores, escopo, glossário, requisitos funcionais oficiais do Plano B (`RF-01`–`RF-05`, `RF-08`–`RF-17`) com a **situação de cada um no backend**, matriz RF → rotas → testes, regras de negócio e questões em aberto. | Antes de implementar, discutir escopo ou alterar comportamento. É o ponto de partida para saber o que existe e o que falta. |
 | [Referência das rotas](api/README.md) | Índice das operações implementadas (autenticação, perfis, viagens, paradas, roteiros diários, Feed Explorar e inclusão no carrinho), com o RF de cada uma e uma página por método e caminho: exemplos, regras, erros e referências de implementação. | Antes de integrar, testar ou modificar uma rota. |
 | [Convenções da API](api/conventions.md) | Autenticação, formatos, paginação, erros compartilhados, transações e preparação dos exemplos. | Ao interpretar o comportamento comum das rotas. |
